@@ -36,6 +36,7 @@ export const apiRoutes: ApiRoute[] = [
   { basePath: "/api", segments: ["playbooks","[guid]","memory","[key]"], methods: ["PUT","DELETE"], handlers: () => import("../app/api/playbooks/[guid]/memory/[key]/route") as unknown as Promise<ApiHandlers> },
   { basePath: "/api", segments: ["playbooks","[guid]","memory"], methods: ["GET"], handlers: () => import("../app/api/playbooks/[guid]/memory/route") as unknown as Promise<ApiHandlers> },
   { basePath: "/api", segments: ["playbooks","[guid]","operations","[operation]"], methods: ["POST"], handlers: () => import("../app/api/playbooks/[guid]/operations/[operation]/route") as unknown as Promise<ApiHandlers> },
+  { basePath: "/api", segments: ["playbooks","[guid]","ownership"], methods: ["POST"], handlers: () => import("../app/api/playbooks/[guid]/ownership/route") as unknown as Promise<ApiHandlers> },
   { basePath: "/api", segments: ["playbooks","[guid]","proposals","[id]"], methods: ["POST"], handlers: () => import("../app/api/playbooks/[guid]/proposals/[id]/route") as unknown as Promise<ApiHandlers> },
   { basePath: "/api", segments: ["playbooks","[guid]","proposals"], methods: ["GET"], handlers: () => import("../app/api/playbooks/[guid]/proposals/route") as unknown as Promise<ApiHandlers> },
   { basePath: "/api", segments: ["playbooks","[guid]","runs","[runId]"], methods: ["PATCH","DELETE"], handlers: () => import("../app/api/playbooks/[guid]/runs/[runId]/route") as unknown as Promise<ApiHandlers> },

@@ -102,8 +102,8 @@ export type PlaybookCollaboratorsRow = {
   invite_expires_at: string;
   accepted_at: string | null;
   created_at: string;
-  /** `editor` (default) or `auditor`. Missing on rows written before the compliance migration. */
-  role: "editor" | "auditor";
+  /** `editor` (default), `owner` (co-owner) or `auditor`. Missing on rows written before the compliance migration. */
+  role: "owner" | "editor" | "auditor";
 };
 
 export type PlaybookCollaboratorsInsert = Partial<PlaybookCollaboratorsRow>;

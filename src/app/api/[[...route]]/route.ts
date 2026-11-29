@@ -144,16 +144,13 @@ async function requireAuth(c: AppContext): Promise<{ id: string } | null> {
 }
 
 
-// Helper: Check if user owns playbook
+// Helper: may the user act as an owner (primary owner or co-owner)?
 async function checkPlaybookOwnership(userId: string, playbookId: string): Promise<boolean> {
-  const supabase = getServiceSupabase();
-  const { data } = await supabase
-    .from("playbooks")
-    .select("id")
-    .eq("id", playbookId)
-    .eq("user_id", userId)
-    .single();
-  return !!data;
+  try {
+    return (await getPlaybookAccessRole(userId, playbookId)) === "owner";
+  } catch {
+    return false;
+  }
 }
 
 // Helper: 1 Playbook = 1 Persona (persona stored on playbooks table)
@@ -1053,6 +1050,11 @@ app.delete("/user/account", async (c) => {
   }
 
   const { data: result, error } = await supabase.rpc("delete_account", { p_user_id: user.id });
+  if (error?.code === "55006") {
+    // The database refuses while the account is primary owner of a playbook
+    // with co-owners: deleting it would delete the team's playbook.
+    return c.json({ error: "You are the primary owner of playbooks that have co-owners. Make a co-owner the primary owner of each one first (Sharing tab), then delete your account. Nothing was deleted." }, 409);
+  }
   if (error) {
     console.error("delete_account failed", { userId: user.id, message: error.message });
     return c.json({ error: "The account could not be deleted, and nothing was removed. Try again, or contact us through the privacy page." }, 500);

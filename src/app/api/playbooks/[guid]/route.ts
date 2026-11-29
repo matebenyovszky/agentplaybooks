@@ -233,8 +233,8 @@ async function handleDELETE(
         return Response.json({ error: "Playbook not found" }, { status: 404 });
     }
 
-    // Check ownership
-    if (playbook.user_id !== user.id) {
+    // The primary owner or a co-owner may delete.
+    if ((await getPlaybookAccessRole(user.id, playbook.id)) !== "owner") {
         return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
