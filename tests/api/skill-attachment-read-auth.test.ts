@@ -10,12 +10,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/[[...route]]/route";
-import { getUserFromAuthOrApiKey } from "@/app/api/_shared/auth";
+import { getUserFromAuthOrApiKey, validateApiKey } from "@/app/api/_shared/auth";
 import { checkPlaybookWriteAccess } from "@/app/api/_shared/guards";
 
 vi.mock("@/app/api/_shared/auth", () => ({
   getAuthenticatedUser: vi.fn(async () => null),
   getUserFromAuthOrApiKey: vi.fn(),
+  validateApiKey: vi.fn(async () => null),
 }));
 vi.mock("@/app/api/_shared/guards", () => ({
   checkPlaybookWriteAccess: vi.fn(),
@@ -57,6 +58,7 @@ beforeEach(() => {
   from.mockImplementation(table);
   vi.mocked(getUserFromAuthOrApiKey).mockResolvedValue({ id: "editor" });
   vi.mocked(checkPlaybookWriteAccess).mockResolvedValue(true);
+  vi.mocked(validateApiKey).mockResolvedValue(null);
 });
 
 describe("GET /api/manage/skills/:skillId/attachments on a private playbook", () => {
@@ -100,6 +102,34 @@ describe("GET /api/manage/skills/:skillId/attachments on a private playbook", ()
       expect(from).not.toHaveBeenCalledWith("skill_attachments");
     },
   );
+});
+
+describe("GET /api/manage/skills/:skillId/attachments with a key of the playbook", () => {
+  const playbookKey = (playbookId: string) =>
+    ({ playbooks: { id: playbookId, guid: "guid" } }) as unknown as Awaited<ReturnType<typeof validateApiKey>>;
+
+  it.each([["list", listRequest], ["file", fileRequest]] as const)(
+    "serves a %s read to a key of this playbook that may read skills",
+    async (_kind, request) => {
+      vi.mocked(getUserFromAuthOrApiKey).mockResolvedValue(null);
+      vi.mocked(validateApiKey).mockResolvedValue(playbookKey("playbook-1"));
+
+      const response = await GET(request());
+
+      expect(response.status).toBe(200);
+      expect(validateApiKey).toHaveBeenCalledWith(expect.any(Request), "skills:read");
+    },
+  );
+
+  it("refuses a key of another playbook", async () => {
+    vi.mocked(getUserFromAuthOrApiKey).mockResolvedValue(null);
+    vi.mocked(validateApiKey).mockResolvedValue(playbookKey("playbook-2"));
+
+    const response = await GET(listRequest());
+
+    expect(response.status).toBe(403);
+    expect(from).not.toHaveBeenCalledWith("skill_attachments");
+  });
 });
 
 describe("GET /api/manage/skills/:skillId/attachments on a shared playbook", () => {

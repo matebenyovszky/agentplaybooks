@@ -6,6 +6,7 @@ import { PUT } from "@/app/api/playbooks/[guid]/memory/[key]/route";
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   getAuthenticatedUser: vi.fn(),
+  getUserFromAuthOrApiKey: vi.fn(),
   validateApiKey: vi.fn(),
   getPlaybookByGuid: vi.fn(),
 }));
@@ -17,7 +18,11 @@ vi.mock("@/app/api/_shared/supabase", async () => {
   });
   return { getServiceSupabase: () => client };
 });
-vi.mock("@/app/api/_shared/auth", () => ({ ...mocks, requireAuth: mocks.getAuthenticatedUser }));
+vi.mock("@/app/api/_shared/auth", () => ({
+  ...mocks,
+  requireAuth: mocks.getAuthenticatedUser,
+  getUserFromAuthOrApiKey: (request: Request, permission: string) => mocks.getUserFromAuthOrApiKey(request, permission),
+}));
 vi.mock("@/app/api/_shared/guards", () => ({ getPlaybookByGuid: mocks.getPlaybookByGuid, checkPlaybookWriteAccess: vi.fn() }));
 
 const playbook = { id: "00000000-0000-0000-0000-000000000001", guid: "test-memory" };
@@ -28,12 +33,25 @@ const queryAt = (index = 0) => new URL(String(mocks.fetch.mock.calls[index][0]))
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getAuthenticatedUser.mockResolvedValue(null);
+  mocks.getUserFromAuthOrApiKey.mockResolvedValue(null);
   mocks.validateApiKey.mockResolvedValue(null);
   mocks.getPlaybookByGuid.mockResolvedValue(playbook);
   mocks.fetch.mockImplementation(async () => jsonResponse([entry]));
 });
 
 describe("memory REST and PostgREST integration", () => {
+  it("reads a private playbook's memory with a collaborator's user key", async () => {
+    mocks.getUserFromAuthOrApiKey.mockResolvedValue({ id: "collaborator" });
+
+    const response = await GET(new Request("http://localhost/api/playbooks/test-memory/memory", {
+      headers: { Authorization: "Bearer apb_live_user_key" },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.getUserFromAuthOrApiKey).toHaveBeenCalledWith(expect.any(Request), "memory:read");
+    expect(mocks.getPlaybookByGuid).toHaveBeenCalledWith("test-memory", "collaborator");
+  });
+
   it("limits normal search to the authorized playbook and active entries", async () => {
     const response = await GET(new Request("http://localhost/api/playbooks/test-memory/memory"));
     expect(response.status).toBe(200);

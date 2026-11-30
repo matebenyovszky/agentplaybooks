@@ -29,6 +29,7 @@ import { hashApiKey, generateApiKey, getKeyPrefix } from "@/lib/utils";
 import {
   getAuthenticatedUser as getAuthenticatedUserFromRequest,
   getUserFromAuthOrApiKey as getUserFromAuthOrApiKeyFromRequest,
+  validateApiKey,
 } from "@/app/api/_shared/auth";
 import { getServiceSupabase, getSupabase } from "@/app/api/_shared/supabase";
 import { resolveAllowedOrigins } from "@/app/api/_shared/hono";
@@ -1739,11 +1740,17 @@ app.delete("/manage/playbooks/:id/mcp-servers/:mid", async (c) => {
 // skills:write that uploading an attachment already accepts. Only a session
 // used to count here, so a key that could read these files inline through
 // GET /manage/playbooks/:id got 403 on the file's own path.
+//
+// A key of the playbook itself with skills:read (or admin) is accepted too: it
+// already reads the same files through the MCP endpoint and through
+// GET /api/playbooks/:guid. An auditor key never gets skill content.
 async function mayReadSkillAttachments(c: AppContext, skill: SkillWithPlaybookAccess): Promise<boolean> {
   const visibility = skill.playbooks?.visibility;
   if (visibility === "public" || visibility === "unlisted") return true;
   const user = await getUserFromAuthOrApiKey(c, "skills:read");
-  return user ? checkPlaybookWriteAccess(user.id, skill.playbook_id) : false;
+  if (user) return checkPlaybookWriteAccess(user.id, skill.playbook_id);
+  const playbookKey = await validateApiKey(c.req.raw, "skills:read");
+  return playbookKey?.playbooks.id === skill.playbook_id;
 }
 
 // GET /api/manage/skills/:skillId/attachments - List attachments for a skill
