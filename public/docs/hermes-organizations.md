@@ -52,6 +52,7 @@ Set it in the bundle playbook's `config` field. Every key is optional.
 | `env` | The managed `.env`, which Hermes loads last. Single-line, non-secret values. |
 | `bots` | Bot playbooks, each installed as a Hermes profile. |
 | `shared_memory` | Read-only shared sources for the memory provider. |
+| `secrets` | Names of secrets in the bundle's own vault, for example `["PROVIDER_API_KEY"]`. The sync reads their values with `--key-env` and writes them into the managed `.env`. Only names live in the bundle. |
 | `plugins` | Hermes plugins installed into every synced profile that lacks them: catalog names (`"agentplaybooks-tools"`) or `{ "name", "source", "ref" }` with a 40-character commit. `agentplaybooks-memory` is installed by `--memory` instead. |
 
 A bot playbook may set `config.hermes.profile_name`. Otherwise the profile name
@@ -82,7 +83,16 @@ Without `--apply` the command only shows its plan. With it:
    managed `.env`.
 5. It records `state.json`: bundle, time, skills, bots and any failures.
 
-Credentials never come from the bundle. Pass them with
+Credentials never come from the bundle's config. Keep shared ones in the
+bundle's vault and list their names in `config.hermes.secrets`: each sync
+reads them with the `--key-env` key, so a rotated value reaches every machine
+on its next sync. That needs a key with `secrets:read`: a user key of the
+bundle's owner or of an editor, or a key of the bundle playbook, and each
+secret must allow reveal by API key. A secret that cannot be read keeps its
+previous value, and the sync says why; one the bundle stops listing is
+removed. A vault secret also wins over the same name in `--env-file`.
+
+Pass other credentials with
 `--env-file=<file>`: a `KEY=VALUE` file that only the intended people can read,
 for example on a protected share. Its values go into the managed `.env` and
 stay there for later syncs, even when the file cannot be reached. A key that

@@ -144,8 +144,9 @@ Commands:
              the managed .env). --env-file adds credentials from a protected
              file; they are kept for later syncs. Bundle and bot playbooks are read anonymously,
              so they must be public or unlisted, unless --key-env names a variable
-             holding a key that may read them (sent, never written). Plan-only
-             without --apply.
+             holding a key that may read them (sent, never written). With that
+             key, the secrets named in config.hermes.secrets are read from the
+             bundle's vault into the managed .env. Plan-only without --apply.
   doctor     Audit agent instructions, skills, MCP configuration, secrets, and drift.
   sync       Plan or apply the canonical manifest and missing platform files
              for enabled targets (claude, cursor, codex, copilot, gemini,
