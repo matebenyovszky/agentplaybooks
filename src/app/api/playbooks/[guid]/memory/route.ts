@@ -1,6 +1,6 @@
 import { handle } from "hono/vercel";
 import { createApiApp } from "@/app/api/_shared/hono";
-import { getAuthenticatedUser, validateApiKey } from "@/app/api/_shared/auth";
+import { getUserFromAuthOrApiKey, validateApiKey } from "@/app/api/_shared/auth";
 import { getPlaybookByGuid } from "@/app/api/_shared/guards";
 import { searchMemories } from "@/app/api/_shared/memory";
 import { parseMemorySearch } from "@/lib/memory";
@@ -11,7 +11,9 @@ const app = createApiApp("/api/playbooks/:guid/memory");
 app.get("/", async (c) => {
   const guid = c.req.param("guid");
   if (!guid) return c.json({ error: "Missing playbook GUID" }, 400);
-  const user = await getAuthenticatedUser(c.req.raw);
+  // A browser session, or a collaborator's user key with memory:read: the
+  // same callers GET /api/manage/playbooks/:id/memory already accepts.
+  const user = await getUserFromAuthOrApiKey(c.req.raw, "memory:read");
   const apiKey = await validateApiKey(c.req.raw, "memory:read");
   const matchingKey = apiKey && matchesPlaybook(apiKey.playbooks, guid) ? apiKey : null;
   if (c.req.query("private_check") === "1") {
