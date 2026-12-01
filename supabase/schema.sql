@@ -2779,14 +2779,20 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.find_user_id_by_email(p_email text)
 RETURNS uuid
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
-  SELECT u.id FROM auth.users u
-  WHERE lower(u.email) = lower(btrim(p_email)) AND u.deleted_at IS NULL
-  LIMIT 1;
+BEGIN
+  -- plpgsql, like account_is_active: the body is checked when it runs, so the
+  -- function also installs on a database whose auth.users predates deleted_at.
+  RETURN (
+    SELECT u.id FROM auth.users u
+    WHERE lower(u.email) = lower(btrim(p_email)) AND u.deleted_at IS NULL
+    LIMIT 1
+  );
+END;
 $$;
 
 REVOKE ALL ON FUNCTION public.group_playbook_roles(uuid, uuid, interval) FROM PUBLIC, anon, authenticated;
