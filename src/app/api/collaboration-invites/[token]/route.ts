@@ -30,7 +30,7 @@ export async function GET(
   return Response.json({
     playbook_name: joined.name,
     expires_at: invite.invite_expires_at,
-    role: invite.role === "auditor" ? "auditor" : "editor",
+    role: invite.role === "owner" || invite.role === "auditor" ? invite.role : "editor",
   });
 }
 

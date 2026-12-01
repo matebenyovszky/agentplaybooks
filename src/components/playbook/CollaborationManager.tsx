@@ -1,26 +1,48 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Link2, Loader2, Trash2, UserRound } from "lucide-react";
+import { Check, Copy, Crown, Link2, Loader2, Trash2, UserRound } from "lucide-react";
 import { authFetch } from "@/lib/auth-fetch";
+
+type CollaboratorRole = "owner" | "editor" | "auditor";
 
 type CollaboratorRow = {
   id: string;
   user_id: string | null;
   display_name: string | null;
+  email?: string | null;
   status: "active" | "pending" | "expired";
   invite_expires_at: string;
-  role?: "editor" | "auditor";
+  role?: CollaboratorRole;
 };
 
-export function CollaborationManager({ playbookId }: { playbookId: string }) {
+const ROLE_LABEL: Record<CollaboratorRole, string> = {
+  owner: "Co-owner",
+  editor: "Editor",
+  auditor: "Auditor",
+};
+
+export function CollaborationManager({
+  playbookId,
+  primaryOwnerId,
+  currentUserId,
+  onOwnershipChanged,
+}: {
+  playbookId: string;
+  primaryOwnerId?: string | null;
+  currentUserId?: string | null;
+  onOwnershipChanged?: () => void;
+}) {
   const [rows, setRows] = useState<CollaboratorRow[]>([]);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [transferring, setTransferring] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [inviteRole, setInviteRole] = useState<"editor" | "auditor">("editor");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [inviteRole, setInviteRole] = useState<CollaboratorRole>("editor");
+  const isPrimaryOwner = !!currentUserId && currentUserId === primaryOwnerId;
 
   const load = useCallback(async () => {
     const response = await authFetch(`/api/playbooks/${playbookId}/collaborators`);
@@ -57,29 +79,62 @@ export function CollaborationManager({ playbookId }: { playbookId: string }) {
     window.setTimeout(() => setCopied(false), 2000);
   };
 
-  const remove = async (id: string) => {
-    if (!confirm("Remove this collaborator or revoke this invite?")) return;
-    const response = await authFetch(`/api/playbooks/${playbookId}/collaborators/${id}`, { method: "DELETE" });
-    if (response.ok) setRows((current) => current.filter((row) => row.id !== id));
-    else setError("Could not revoke access");
+  const remove = async (row: CollaboratorRow) => {
+    const self = row.user_id !== null && row.user_id === currentUserId;
+    const question = self
+      ? "Leave this playbook? You lose access unless someone shares it with you again."
+      : "Remove this collaborator or revoke this invite?";
+    if (!confirm(question)) return;
+    const response = await authFetch(`/api/playbooks/${playbookId}/collaborators/${row.id}`, { method: "DELETE" });
+    if (response.ok) {
+      setRows((current) => current.filter((item) => item.id !== row.id));
+      if (self) onOwnershipChanged?.();
+    } else setError("Could not revoke access");
   };
+
+  const makePrimaryOwner = async (row: CollaboratorRow) => {
+    if (!row.user_id) return;
+    const who = row.user_id === currentUserId ? "yourself" : row.email || row.display_name || "this co-owner";
+    const consequence = isPrimaryOwner
+      ? "You stay a co-owner."
+      : "The current primary owner stays a co-owner, unless their account is disabled.";
+    if (!confirm(`Make ${who} the primary owner? The playbook's vault secrets are re-encrypted for the new owner. ${consequence}`)) return;
+    setTransferring(row.id);
+    setError(null);
+    setNotice(null);
+    const response = await authFetch(`/api/playbooks/${playbookId}/ownership`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: row.user_id }),
+    });
+    const data = await response.json().catch(() => null);
+    if (response.ok) {
+      setNotice(`Ownership transferred. ${Number(data?.secrets_reencrypted ?? 0)} secret(s) re-encrypted.`);
+      await load();
+      onOwnershipChanged?.();
+    } else {
+      setError(typeof data?.error === "string" ? data.error : "Could not transfer ownership");
+    }
+    setTransferring(null);
+  };
+
+  const label = (row: CollaboratorRow) =>
+    row.display_name || row.email || `User ${row.user_id?.slice(0, 8)}`;
 
   return (
     <div className="space-y-6">
       <div className="p-5 rounded-xl bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-slate-700/50">
         <h3 className="font-semibold text-neutral-900 dark:text-white mb-2">Invite a collaborator</h3>
         <p className="text-sm text-neutral-600 dark:text-slate-400 mb-4">
-          The link can be accepted once and expires after 72 hours. Editors can edit content, manage secrets and view API-key metadata. Key creation, rotation and revocation, visibility, sharing and deletion remain with the owner. Auditors can read and export the audit trail and playbook metadata, but cannot read secret values or change anything.
+          The link can be accepted once and expires after 72 hours. Co-owners have every owner right: API keys, sharing, visibility, audit and deletion, and any owner can make a co-owner the primary owner. Use it for team playbooks, so the team keeps them when someone leaves. Editors can edit content, manage secrets and view API-key metadata. Auditors can read and export the audit trail and playbook metadata, but cannot read secret values or change anything.
         </p>
         <div className="flex flex-wrap gap-3 mb-4">
-          <label className="text-sm flex items-center gap-2">
-            <input type="radio" name="invite-role" checked={inviteRole === "editor"} onChange={() => setInviteRole("editor")} />
-            Editor
-          </label>
-          <label className="text-sm flex items-center gap-2">
-            <input type="radio" name="invite-role" checked={inviteRole === "auditor"} onChange={() => setInviteRole("auditor")} />
-            Auditor
-          </label>
+          {(["editor", "owner", "auditor"] as const).map((role) => (
+            <label key={role} className="text-sm flex items-center gap-2">
+              <input type="radio" name="invite-role" checked={inviteRole === role} onChange={() => setInviteRole(role)} />
+              {ROLE_LABEL[role]}
+            </label>
+          ))}
         </div>
         <button
           onClick={createInvite}
@@ -102,34 +157,55 @@ export function CollaborationManager({ playbookId }: { playbookId: string }) {
           </div>
         )}
         {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
+        {notice && <p className="mt-3 text-sm text-green-600 dark:text-green-400">{notice}</p>}
       </div>
 
       <div className="p-5 rounded-xl bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-slate-700/50">
-        <h3 className="font-semibold text-neutral-900 dark:text-white mb-4">People and pending invites</h3>
+        <h3 className="font-semibold text-neutral-900 dark:text-white mb-1">People and pending invites</h3>
+        <p className="text-xs text-neutral-500 mb-4">
+          {isPrimaryOwner
+            ? "You are the primary owner: the vault secrets are encrypted under your account."
+            : "You are a co-owner. The primary owner's account encrypts the vault secrets."}
+        </p>
         {loading ? (
           <Loader2 className="h-5 w-5 animate-spin text-neutral-500" />
         ) : rows.length === 0 ? (
           <p className="text-sm text-neutral-500">Only you have access.</p>
         ) : (
           <div className="divide-y divide-neutral-200 dark:divide-slate-800">
-            {rows.map((row) => (
-              <div key={row.id} className="py-3 flex items-center gap-3">
-                <UserRound className="h-5 w-5 text-blue-500" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">
-                    {row.status === "active" ? row.display_name || `User ${row.user_id?.slice(0, 8)}` : "Invite link"}
-                  </p>
-                  <p className="text-xs text-neutral-500">
-                    {row.status === "active"
-                      ? (row.role === "auditor" ? "Auditor" : "Editor")
-                      : `${row.status}${row.role === "auditor" ? " auditor" : ""} · expires ${new Date(row.invite_expires_at).toLocaleString()}`}
-                  </p>
+            {rows.map((row) => {
+              const role = row.role ?? "editor";
+              const active = row.status === "active";
+              return (
+                <div key={row.id} className="py-3 flex items-center gap-3">
+                  {role === "owner" ? <Crown className="h-5 w-5 text-amber-500" /> : <UserRound className="h-5 w-5 text-blue-500" />}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {active ? label(row) : "Invite link"}
+                      {active && row.user_id === currentUserId ? " (you)" : ""}
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      {active
+                        ? ROLE_LABEL[role]
+                        : `${row.status} ${ROLE_LABEL[role].toLowerCase()} invite · expires ${new Date(row.invite_expires_at).toLocaleString()}`}
+                    </p>
+                  </div>
+                  {active && role === "owner" && (
+                    <button
+                      onClick={() => makePrimaryOwner(row)}
+                      disabled={transferring !== null}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-50 flex items-center gap-1"
+                    >
+                      {transferring === row.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Crown className="h-3 w-3" />}
+                      Make primary owner
+                    </button>
+                  )}
+                  <button onClick={() => remove(row)} className="p-2 text-red-500 hover:bg-red-500/10 rounded" aria-label="Remove access">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-                <button onClick={() => remove(row.id)} className="p-2 text-red-500 hover:bg-red-500/10 rounded" aria-label="Remove access">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -148,7 +148,7 @@ export async function listAccessiblePlaybooks(
   const roleByPlaybook = new Map<string, PlaybookAccessRole>(
     (memberships || []).map((row) => [
       row.playbook_id,
-      row.role === "auditor" ? "auditor" : "editor",
+      row.role === "owner" ? "owner" : row.role === "auditor" ? "auditor" : "editor",
     ]),
   );
   let sharedData: typeof ownedData = [];

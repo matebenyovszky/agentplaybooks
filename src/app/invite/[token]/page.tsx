@@ -11,7 +11,7 @@ export default function CollaborationInvitePage({ params }: { params: Promise<{ 
   const { token } = use(params);
   const router = useRouter();
   const [playbookName, setPlaybookName] = useState<string | null>(null);
-  const [inviteRole, setInviteRole] = useState<"editor" | "auditor">("editor");
+  const [inviteRole, setInviteRole] = useState<"owner" | "editor" | "auditor">("editor");
   const [signedIn, setSignedIn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
@@ -26,7 +26,7 @@ export default function CollaborationInvitePage({ params }: { params: Promise<{ 
       const data = await preview.json().catch(() => null);
       if (preview.ok) {
         setPlaybookName(data.playbook_name);
-        if (data.role === "auditor") setInviteRole("auditor");
+        if (data.role === "auditor" || data.role === "owner") setInviteRole(data.role);
       }
       else setError(typeof data?.error === "string" ? data.error : "Invite is invalid or expired");
       setSignedIn(Boolean(auth.data.user));
@@ -65,6 +65,8 @@ export default function CollaborationInvitePage({ params }: { params: Promise<{ 
             <p className="text-sm text-neutral-600 dark:text-slate-400 mb-6">
               {inviteRole === "auditor"
                 ? "You will be able to read and export the audit trail and playbook metadata. You will not see secret values or be able to change the playbook."
+                : inviteRole === "owner"
+                ? "You will become a co-owner, with every owner right: content and secrets, API keys, sharing, visibility, audit and deletion. Any owner can also make you the primary owner."
                 : "You will be able to edit content, manage secrets and view API-key metadata. The owner keeps control of key creation, rotation and revocation, visibility, sharing and deletion."}
             </p>
             {signedIn ? (

@@ -77,7 +77,7 @@ covers setup.
 | Control | Available today |
 | --- | --- |
 | Encrypted credentials | AES-256-GCM with per-user derived keys, server-side injection, enforced expiry, and optional destination host allow-lists |
-| Scoped access | Owner, editor, and read-only auditor roles; scoped agent API keys; an optional private-instance mode that enforces private playbooks |
+| Scoped access | Owner, co-owner, editor, and read-only auditor roles; scoped agent API keys; an optional private-instance mode that enforces private playbooks |
 | Audit coverage | Vault operations, federated calls, playbook and access configuration changes, and memory/canvas writes; metadata without secret values or content bodies |
 | Verifiable evidence | Per-playbook SHA-256 hash chains, protected append-only history that survives playbook deletion, JSONL/CSV export, and CLI verification |
 | Forwarding & retention | Optional signed HTTPS SIEM webhooks or Node syslog, configurable retention, and checkpoints that preserve verification after a purge |
@@ -329,12 +329,13 @@ DELETE /api/playbooks/:id/api-keys/:kid
 
 ### Human collaboration (session auth; owner manages access)
 
-Human editors are invited with a one-time link. They can edit playbook content, while ownership controls remain owner-only.
+People are invited with a one-time link as editor, auditor or co-owner. Editors edit playbook content; co-owners hold every owner right, and any owner can make a co-owner the primary owner, so a team playbook outlives one person's account (vault secrets are re-encrypted in the same transaction).
 
 ```
 GET    /api/playbooks/:id/collaborators
 POST   /api/playbooks/:id/collaborators
 DELETE /api/playbooks/:id/collaborators/:collaboratorId
+POST   /api/playbooks/:id/ownership
 
 GET    /api/collaboration-invites/:token
 POST   /api/collaboration-invites/:token
@@ -558,7 +559,7 @@ agentplaybooks/
 - memories: key-value memory store
 - api_keys: playbook-scoped API keys with RBAC roles
 - user_api_keys: user-scoped API keys
-- playbook_collaborators: accepted human editor memberships and hashed one-time invites
+- playbook_collaborators: accepted human memberships (co-owner, editor, auditor) and hashed one-time invites
 - profiles: public user profile data
 - playbook_stars: saved playbook favorites
 
