@@ -833,6 +833,8 @@ Authorization: Bearer <jwt_or_api_key>
 
 Returns the decrypted value. If called with an API key, the request will only succeed if the secret has `allow_api_key_reveal` set to true. Otherwise, it will return a 403 Forbidden error (Proxy Only mode).
 
+The API key may be a key of this playbook with `secrets:read`, or a user API key with `secrets:read` of the playbook's owner or of an accepted editor, so one key can serve every playbook it is shared on. Both are API keys: the reveal flag and expiry apply to them alike, and an auditor's user key is refused.
+
 ### On-demand operation documentation
 
 `GET /api/tools` lists short public built-in summaries (query, limit and offset

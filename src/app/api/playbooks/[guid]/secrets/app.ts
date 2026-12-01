@@ -1,6 +1,6 @@
 import { createApiApp } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
-import { getAuthenticatedUser, storedDisplayPrefix, validateApiKey } from "@/app/api/_shared/auth";
+import { getAuthenticatedUser, storedDisplayPrefix, validateApiKey, validateUserApiKey } from "@/app/api/_shared/auth";
 import { getPlaybookAccessRole, getPlaybookByGuid } from "@/app/api/_shared/guards";
 import { roleMayReadSecrets } from "@/lib/audit-access";
 import { encryptSecret, decryptSecret } from "@/lib/crypto";
@@ -262,8 +262,9 @@ app.post("/", async (c) => {
 });
 
 // GET /api/playbooks/:guid/secrets/reveal/:name - decrypt and return a secret value
-// DASHBOARD USE ONLY - for human users to see/copy their secrets
-// Agents should use the use_secret MCP tool or POST /proxy endpoint instead
+// For the dashboard, and for a key that has to hand a credential to a program
+// that cannot call the proxy (e.g. a client's own environment). Agents should
+// use the use_secret MCP tool or POST /proxy endpoint instead.
 app.get("/reveal/:name", async (c) => {
   const guid = c.req.param("guid");
   const name = c.req.param("name");
@@ -271,26 +272,33 @@ app.get("/reveal/:name", async (c) => {
 
   const user = await getAuthenticatedUser(c.req.raw);
   const apiKey = !user ? await validateApiKey(c.req.raw, "secrets:read") : null;
+  // A user key of a collaborator, so one key can serve every playbook it is
+  // shared on. It is still a key: the same reveal flag and expiry apply.
+  const userKey = !user && !apiKey ? await validateUserApiKey(c.req.raw, "secrets:read") : null;
 
-  if (!user && !apiKey) {
+  if (!user && !apiKey && !userKey) {
     return c.json({ error: "Authentication required." }, 401);
   }
 
-  const playbook = await getPlaybookByGuid(guid, user?.id ?? null, apiKey?.playbooks.id ?? null);
+  const playbook = await getPlaybookByGuid(guid, user?.id ?? userKey?.user_id ?? null, apiKey?.playbooks.id ?? null);
   if (!playbook) return c.json({ error: "Playbook not found" }, 404);
 
   const canManageSecrets = !!user && roleMayReadSecrets(playbook.user_id === user.id ? "owner" : await getPlaybookAccessRole(user.id, playbook.id));
   const isApiKeyForPlaybook = apiKey && apiKey.playbooks.id === playbook.id;
-  const audit = await auditContextFor(c, playbook.id, user, Boolean(apiKey));
+  // Owner or editor, as for a session; an auditor's key reveals nothing.
+  const isCollaboratorKey = !!userKey && roleMayReadSecrets(
+    playbook.user_id === userKey.user_id ? "owner" : await getPlaybookAccessRole(userKey.user_id, playbook.id),
+  );
+  const audit = await auditContextFor(c, playbook.id, user, Boolean(apiKey || userKey));
 
-  if (!canManageSecrets && !isApiKeyForPlaybook) {
+  if (!canManageSecrets && !isApiKeyForPlaybook && !isCollaboratorKey) {
     await recordSecretAudit(audit, {
       operation: "secret.reveal",
       status: "denied",
       secretName: name,
       reason: "not_authorized",
     });
-    return c.json({ error: "Forbidden: only the owner, an editor, or a playbook API key can reveal secrets" }, 403);
+    return c.json({ error: "Forbidden: only the owner, an editor, or a playbook API key can reveal secrets (or a user API key of the owner or an editor, with secrets:read)" }, 403);
   }
 
   const supabase = getServiceSupabase();
@@ -311,7 +319,7 @@ app.get("/reveal/:name", async (c) => {
     return c.json({ error: "Secret not found" }, 404);
   }
 
-  if (!canManageSecrets && apiKey) {
+  if (!canManageSecrets && (apiKey || userKey)) {
     if (!secret.allow_api_key_reveal) {
       await recordSecretAudit(audit, {
         operation: "secret.reveal",
