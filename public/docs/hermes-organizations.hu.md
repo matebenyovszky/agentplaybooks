@@ -53,6 +53,7 @@ A bundle playbook `config` mezőjében kell megadni. Minden kulcsa opcionális.
 | `env` | A managed `.env`, amelyet a Hermes utolsóként tölt be. Egysoros, nem titkos értékek. |
 | `bots` | Bot-playbookok. Mindegyikből egy Hermes-profil lesz. |
 | `shared_memory` | Csak olvasható közös források a memória-providernek. |
+| `secrets` | A bundle saját titoktárában lévő titkok nevei, például `["PROVIDER_API_KEY"]`. A szinkron az értéküket a `--key-env` kulccsal olvassa ki, és a managed `.env`-be írja. A bundle-ben csak a nevek vannak. |
 | `plugins` | Hermes-pluginok, amelyek minden szinkronizált profilba bekerülnek, ahol még nincsenek: katalógusnév (`"agentplaybooks-tools"`) vagy `{ "name", "source", "ref" }` 40 karakteres committal. Az `agentplaybooks-memory`-t a `--memory` telepíti. |
 
 Egy bot-playbook beállíthatja a `config.hermes.profile_name` értéket. Ha nem
@@ -81,7 +82,17 @@ apb hermes sync <bundle-guid> --url=https://agents.example.org \
    be az `AGENTPLAYBOOKS_MEMORY_API_KEY` változóból, és a managed `.env`-ben őrzi meg.
 5. Rögzíti a `state.json`-t: bundle, időpont, skillek, botok és az esetleges hibák.
 
-Hitelesítő adat soha nem a bundle-ből jön. Ezeket az `--env-file=<fájl>`
+Hitelesítő adat soha nem a bundle beállításaiból jön. A közös titkokat tartsd a
+bundle titoktárában, és a nevüket sorold fel a `config.hermes.secrets` mezőben:
+a szinkron minden futáskor a `--key-env` kulccsal olvassa ki őket, így egy
+lecserélt érték a következő szinkronnal minden gépre eljut. Ehhez `secrets:read`
+jogú kulcs kell: a bundle tulajdonosának vagy egy editorának felhasználói
+kulcsa, vagy a bundle-playbook saját kulcsa, és a titoknál engedélyezni kell az
+API-kulcsos kiolvasást. Ha egy titok éppen nem olvasható, az előző értéke
+megmarad, és a szinkron megírja, miért; amelyet a bundle már nem sorol fel, az
+törlődik. Ugyanazon a néven a titoktár értéke erősebb az `--env-file`-nál.
+
+A többi hitelesítő adatot az `--env-file=<fájl>`
 kapcsolóval add meg: egy `KULCS=ÉRTÉK` fájlban, amelyet csak az arra jogosultak
 olvashatnak, például egy védett megosztáson. Az értékek a managed `.env`-be
 kerülnek, és a későbbi szinkronoknál is megmaradnak, akkor is, ha a fájl éppen

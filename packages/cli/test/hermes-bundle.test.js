@@ -292,6 +292,92 @@ test("without --key-env nothing is sent; a refused key gets its own message", as
   await assert.rejects(planHermesSync({ ...base, bundle: BUNDLE, keyEnv: "bad-name", env: {} }), /--key-env/);
 });
 
+// Serves playbooks like fakeFetch, and the bundle vault's reveal route.
+function vaultFetch(playbooks, vault, seen = []) {
+  const playbookFetch = fakeFetch(playbooks);
+  return async (url, init) => {
+    const match = new URL(url).pathname.match(/^\/api\/playbooks\/([^/]+)\/secrets\/reveal\/([^/]+)$/);
+    if (!match) return playbookFetch(url, init);
+    seen.push({ guid: match[1], name: decodeURIComponent(match[2]), key: init.headers["X-API-Key"], redirect: init.redirect });
+    const entry = vault[decodeURIComponent(match[2])];
+    if (typeof entry === "number") return { ok: false, status: entry, json: async () => ({ error: "refused" }) };
+    return entry === undefined
+      ? { ok: false, status: 404, json: async () => ({ error: "Secret not found" }) }
+      : { ok: true, status: 200, json: async () => ({ name: match[2], value: entry }) };
+  };
+}
+
+test("config.hermes.secrets are read from the bundle's vault with the sync key into the managed .env", async () => {
+  const { hermesHome, managedDir } = await fixture();
+  const playbooks = { [BUNDLE]: bundlePlaybook(), [BOT]: botPlaybook() };
+  playbooks[BUNDLE].config.hermes.secrets = ["PROVIDER_API_KEY"];
+  const seen = [];
+  const key = "apb_live_sync_reader";
+  const plan = await planHermesSync({ bundle: BUNDLE, url: URL_BASE, managedDir, hermesHome,
+    keyEnv: "ORG_SYNC_KEY", env: { ORG_SYNC_KEY: key }, fetchImpl: vaultFetch(playbooks, { PROVIDER_API_KEY: "sk-vault-value" }, seen) });
+
+  assert.deepEqual(seen, [{ guid: BUNDLE, name: "PROVIDER_API_KEY", key, redirect: "error" }]);
+  assert.match(plan.managedEnv, /^PROVIDER_API_KEY=sk-vault-value$/m);
+  const printed = JSON.stringify(publicSyncPlan(plan));
+  assert.deepEqual(publicSyncPlan(plan).secrets, ["PROVIDER_API_KEY"]);
+  assert.ok(!printed.includes("sk-vault-value") && !printed.includes(key));
+
+  await applyHermesSync(plan, { runHermes: fakeHermes([]) });
+  const state = JSON.parse(await readFile(path.join(managedDir, "state.json"), "utf8"));
+  assert.deepEqual(state.bundleSecrets, ["PROVIDER_API_KEY"]);
+  assert.ok(!JSON.stringify(state).includes("sk-vault-value"));
+});
+
+test("a vault secret that cannot be read keeps its value; one the bundle drops is removed; no key reads nothing", async () => {
+  const { hermesHome, managedDir } = await fixture();
+  const playbooks = { [BUNDLE]: bundlePlaybook(), [BOT]: botPlaybook() };
+  playbooks[BUNDLE].config.hermes.secrets = ["PROVIDER_API_KEY", "TOOL_TOKEN"];
+  const keyed = { bundle: BUNDLE, url: URL_BASE, managedDir, hermesHome, keyEnv: "ORG_SYNC_KEY", env: { ORG_SYNC_KEY: "apb_live_k" } };
+  await applyHermesSync(await planHermesSync({ ...keyed,
+    fetchImpl: vaultFetch(playbooks, { PROVIDER_API_KEY: "first", TOOL_TOKEN: "tool" }) }), { runHermes: fakeHermes([]) });
+
+  // Reveal refused for one, the vault unchanged for the other.
+  const refused = await planHermesSync({ ...keyed, fetchImpl: vaultFetch(playbooks, { PROVIDER_API_KEY: 403, TOOL_TOKEN: "tool" }) });
+  assert.match(refused.managedEnv, /^PROVIDER_API_KEY=first$/m);
+  assert.ok(refused.warnings.some((w) => w.startsWith("Secret PROVIDER_API_KEY was not read: the key may not reveal it") && w.endsWith("The previous value is kept.")));
+  await applyHermesSync(refused, { runHermes: fakeHermes([]) });
+
+  // Without --key-env nothing is requested and the kept values stay.
+  const seen = [];
+  const unkeyed = await planHermesSync({ bundle: BUNDLE, url: URL_BASE, managedDir, hermesHome, env: {},
+    fetchImpl: vaultFetch(playbooks, { PROVIDER_API_KEY: "never" }, seen) });
+  assert.deepEqual(seen, []);
+  assert.match(unkeyed.managedEnv, /^TOOL_TOKEN=tool$/m);
+  assert.ok(unkeyed.warnings.some((w) => w.includes("read only with --key-env")));
+
+  // The bundle stops listing TOOL_TOKEN: it leaves the managed .env.
+  playbooks[BUNDLE].config.hermes.secrets = ["PROVIDER_API_KEY"];
+  const dropped = await planHermesSync({ ...keyed, fetchImpl: vaultFetch(playbooks, { PROVIDER_API_KEY: "second" }) });
+  assert.match(dropped.managedEnv, /^PROVIDER_API_KEY=second$/m);
+  assert.doesNotMatch(dropped.managedEnv, /TOOL_TOKEN/);
+});
+
+test("the vault wins over --env-file for a secret the bundle lists", async () => {
+  const { root, hermesHome, managedDir } = await fixture();
+  const playbooks = { [BUNDLE]: bundlePlaybook(), [BOT]: botPlaybook() };
+  playbooks[BUNDLE].config.hermes.secrets = ["PROVIDER_API_KEY"];
+  const envFile = path.join(root, "secrets.env");
+  await writeFile(envFile, "PROVIDER_API_KEY=stale-from-file\nOTHER=1\n");
+  const plan = await planHermesSync({ bundle: BUNDLE, url: URL_BASE, managedDir, hermesHome, envFile,
+    keyEnv: "ORG_SYNC_KEY", env: { ORG_SYNC_KEY: "apb_live_k" }, fetchImpl: vaultFetch(playbooks, { PROVIDER_API_KEY: "rotated" }) });
+  assert.match(plan.managedEnv, /^PROVIDER_API_KEY=rotated$/m);
+  assert.match(plan.managedEnv, /^OTHER=1$/m);
+  assert.ok(plan.warnings.some((w) => w.includes("the vault wins")));
+});
+
+test("config.hermes.secrets must be names, not personal, and not also in env", () => {
+  assert.throws(() => readBundleConfig({ config: { hermes: { secrets: "X" } } }), /list of environment variable names/);
+  assert.throws(() => readBundleConfig({ config: { hermes: { secrets: ["bad-name"] } } }), /list of environment variable names/);
+  assert.throws(() => readBundleConfig({ config: { hermes: { secrets: ["AGENTPLAYBOOKS_MEMORY_API_KEY"] } } }), /personal/);
+  assert.throws(() => readBundleConfig({ config: { hermes: { env: { X: "1" }, secrets: ["X"] } } }), /also sets/);
+  assert.deepEqual(readBundleConfig({ config: { hermes: { secrets: ["A", "A"] } } }).secrets, ["A"]);
+});
+
 test("defaults never override a set key and keep comments", () => {
   const merged = mergeDefaults("# keep\nmodel:\n  default: mine\n", { model: { default: "theirs", provider: "local-llm" }, display: { compact: true } });
   assert.match(merged, /# keep/);

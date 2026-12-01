@@ -7,13 +7,13 @@
 export const PLAYBOOK_ACCESS_ROLES = ["owner", "editor", "auditor"] as const;
 export type PlaybookAccessRole = (typeof PLAYBOOK_ACCESS_ROLES)[number];
 
-export const COLLABORATOR_ROLES = ["editor", "auditor"] as const;
+export const COLLABORATOR_ROLES = ["owner", "editor", "auditor"] as const;
 export type CollaboratorRole = (typeof COLLABORATOR_ROLES)[number];
 
 export const AUDITOR_ALLOWED_PERMISSIONS = new Set(["audit:read", "playbooks:read"]);
 
 export function isCollaboratorRole(value: unknown): value is CollaboratorRole {
-  return value === "editor" || value === "auditor";
+  return (COLLABORATOR_ROLES as readonly unknown[]).includes(value);
 }
 
 export function roleMayWrite(role: PlaybookAccessRole | null | undefined): role is "owner" | "editor" {

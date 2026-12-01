@@ -139,14 +139,51 @@ export function readBundleConfig(playbook) {
     }
     plugins.push({ name: plugin.name, source: plugin.source ?? plugin.name, ...(plugin.ref ? { ref: plugin.ref } : {}) });
   }
+  // Names of secrets in the bundle's own vault that every machine needs in its
+  // environment (an LLM provider key, say). Only names live in the bundle; the
+  // values are fetched with the sync key and kept in the managed .env.
+  const secrets = hermes.secrets ?? [];
+  if (!Array.isArray(secrets) || secrets.some((name) => typeof name !== "string" || !ENV_NAME.test(name))) {
+    throw new Error("config.hermes.secrets must be a list of environment variable names.");
+  }
+  for (const name of secrets) {
+    if (name === MEMORY_KEY_ENV) throw new Error(`config.hermes.secrets must not list ${MEMORY_KEY_ENV}; it is personal.`);
+    if (name in env) throw new Error(`config.hermes.secrets lists ${name}, which config.hermes.env also sets.`);
+  }
   return {
     managed: hermes.managed ?? {},
     defaults: hermes.defaults ?? {},
     env,
+    secrets: [...new Set(secrets)],
     bots: guids("bots"),
     sharedMemory: guids("shared_memory"),
     plugins,
   };
+}
+
+const REVEAL_REFUSALS = {
+  401: "the key was not accepted",
+  403: "the key may not reveal it (it needs secrets:read on the bundle, an owner's or editor's key, the secret's reveal setting on, and an unexpired value)",
+  404: "it is not in the bundle's vault",
+};
+
+/**
+ * One secret's value from the bundle's vault, or a reason it could not be
+ * read. The value is returned to be written into the managed .env and is never
+ * part of a message.
+ */
+export async function revealBundleSecret(baseUrl, guid, name, { fetchImpl = fetch, apiKey }) {
+  const response = await fetchImpl(`${baseUrl}/api/playbooks/${encodeURIComponent(guid)}/secrets/reveal/${encodeURIComponent(name)}`, {
+    headers: { Accept: "application/json", "X-API-Key": apiKey },
+    redirect: "error",
+  });
+  if (!response.ok) return { reason: REVEAL_REFUSALS[response.status] ?? `HTTP ${response.status}` };
+  const payload = await response.json().catch(() => null);
+  const value = payload?.value;
+  if (typeof value !== "string" || value.length === 0 || /[\r\n]/.test(value)) {
+    return { reason: "the vault returned no single-line value" };
+  }
+  return { value };
 }
 
 function asciiSlug(value) {
@@ -387,7 +424,8 @@ export async function planHermesSync(options = {}) {
   ].join("\n");
 
   // The managed .env. A bundle is readable by everyone who can reach the
-  // instance, so credentials never come from it: they come from --env-file (a
+  // instance, so credentials never come from its config: they come from the
+  // bundle's vault (config.hermes.secrets, names only), from --env-file (a
   // file operations protect, e.g. on a share) or, for the personal memory key,
   // from the environment once. Both are kept across syncs, so the scheduled
   // run does not need them again. Only keys the bundle itself used to set and
@@ -399,17 +437,45 @@ export async function planHermesSync(options = {}) {
     if (!(name in config.env)) delete envValues[name];
   }
   Object.assign(envValues, config.env);
+  const fileNames = new Set();
   if (options.envFile) {
     const fileContent = await readOptional(path.resolve(options.envFile));
     if (fileContent === null) warnings.push(`--env-file ${options.envFile} is not readable; previously synced values are kept.`);
     else {
       const fileValues = parseEnv(fileContent);
+      for (const name of Object.keys(fileValues)) fileNames.add(name);
       for (const name of Object.keys(fileValues)) {
         if (name in config.env) warnings.push(`--env-file sets ${name}, which the bundle also sets; the file wins.`);
       }
       Object.assign(envValues, fileValues);
     }
   }
+
+  // Secrets from the bundle's vault, read with the same key as the playbooks.
+  // A secret the bundle no longer lists is dropped. One that cannot be read
+  // this time keeps its previous value, so a moment offline or a revoked
+  // reveal does not empty a working machine; the warning says which and why.
+  for (const name of previousState.bundleSecrets ?? []) {
+    if (!config.secrets.includes(name)) delete envValues[name];
+  }
+  const secretsFetched = [];
+  if (config.secrets.length && !apiKey) {
+    warnings.push(`config.hermes.secrets lists ${config.secrets.length} secret(s); they are read only with --key-env. Previously synced values are kept.`);
+  } else {
+    for (const name of config.secrets) {
+      const result = await revealBundleSecret(baseUrl, bundle.guid ?? options.bundle, name, { fetchImpl, apiKey });
+      if (result.value === undefined) {
+        warnings.push(`Secret ${name} was not read: ${result.reason}.${name in previousEnv ? " The previous value is kept." : ""}`);
+        continue;
+      }
+      if (fileNames.has(name)) {
+        warnings.push(`--env-file sets ${name}, which the bundle's vault also provides; the vault wins.`);
+      }
+      envValues[name] = result.value;
+      secretsFetched.push(name);
+    }
+  }
+
   let memoryKeySource = null;
   if (options.memory) {
     if (env[MEMORY_KEY_ENV]) { envValues[MEMORY_KEY_ENV] = env[MEMORY_KEY_ENV]; memoryKeySource = "environment"; }
@@ -459,6 +525,8 @@ export async function planHermesSync(options = {}) {
     managedEnv: renderEnv(envValues),
     envNames: Object.keys(envValues).sort(),
     bundleEnv: Object.keys(config.env).sort(),
+    bundleSecrets: [...config.secrets].sort(),
+    secretsFetched,
     memoryKeySource,
     skills,
     bots,
@@ -487,6 +555,7 @@ export function publicSyncPlan(plan) {
     hermesHome: plan.hermesHome,
     managedDir: plan.managedDir,
     envNames: plan.envNames,
+    secrets: plan.secretsFetched ?? [],
     memoryKeySource: plan.memoryKeySource,
     skills: plan.skills.map((skill) => skill.name),
     bots: plan.bots.map((bot) => ({ guid: bot.guid, name: bot.name, profile: bot.profileName, skills: bot.skills })),
@@ -501,6 +570,7 @@ export function printHermesSyncPlan(plan, log = console.log) {
   log(`Hermes bundle '${plan.bundle.name}' (${plan.bundle.guid}) from ${plan.url}`);
   log(`  managed layer: ${plan.managedDir}`);
   log(`    config.yaml, .env (${plan.envNames.length ? plan.envNames.join(", ") : "no variables"})`);
+  if (plan.secretsFetched?.length) log(`    from the bundle's vault: ${plan.secretsFetched.join(", ")}`);
   log(`    ${plan.skills.length} skill(s)${plan.skills.length ? `: ${plan.skills.map((skill) => skill.name).join(", ")}` : ""}`);
   for (const install of plan.installs) log(`  bot: ${install.action} profile '${install.profileName}'`);
   if (plan.plugins?.length) log(`  plugins (installed where missing): ${plan.plugins.map((plugin) => plugin.name).join(", ")}`);
@@ -658,6 +728,7 @@ export async function applyHermesSync(plan, { runHermes = defaultRunHermes } = {
     syncedAt: new Date().toISOString(),
     digest: digest(plan.managedConfig),
     bundleEnv: plan.bundleEnv,
+    bundleSecrets: plan.bundleSecrets ?? [],
     skills: plan.skills.map((skill) => skill.name),
     bots: plan.bots.map((bot) => ({ guid: bot.guid, profile: bot.profileName })),
     failures,

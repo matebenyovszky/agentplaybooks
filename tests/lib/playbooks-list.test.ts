@@ -17,6 +17,7 @@ describe("dashboard playbook list", () => {
     const selections: string[] = [];
     mocks.fetch.mockImplementation(async (input: string) => {
       const url = new URL(input);
+      if (url.pathname.endsWith("/rpc/group_playbook_roles")) return json([]);
       if (url.pathname.endsWith("playbook_collaborators")) {
         releaseOwned();
         return json([{ playbook_id: "shared", role: "auditor" }]);
@@ -40,6 +41,7 @@ describe("dashboard playbook list", () => {
   it("keeps full content for existing API/CLI callers when collaboration is not installed", async () => {
     mocks.fetch.mockImplementation(async (input: string) => {
       const url = new URL(input);
+      if (url.pathname.endsWith("/rpc/group_playbook_roles")) return json({ code: "PGRST202", message: "missing function" }, 404);
       if (url.pathname.endsWith("playbook_collaborators")) return json({ code: "PGRST205", message: "missing table" }, 404);
       expect(url.searchParams.get("select")).toContain("*");
       return json([{ id: "owned", updated_at: "2026-10-28", instructions: "Existing CLI contract", config: { important: true } }]);

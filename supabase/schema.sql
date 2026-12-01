@@ -2257,3 +2257,673 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+-- Folded in from 20261129120000_playbook_co_owners.sql
+-- Co-owners and ownership transfer.
+--
+-- A playbook had exactly one owner (playbooks.user_id). When that person left,
+-- the team's shared playbook went with their account: only the owner could
+-- issue keys, share, change visibility or delete, and nobody could take over.
+--
+-- 1. playbook_collaborators.role gains 'owner'. An accepted owner membership
+--    carries every right the primary owner has: keys, sharing (including other
+--    owners), visibility, audit, deletion. The application resolves it to the
+--    same "owner" role, so existing owner checks need no second path.
+--
+-- 2. playbooks.user_id stays: it is the primary owner, the account whose
+--    derived key encrypts the playbook's vault secrets (HKDF salt and AAD in
+--    src/lib/crypto.ts). transfer_playbook_ownership() moves it to a co-owner
+--    in one transaction. The application decrypts every secret under the old
+--    owner and encrypts it under the new one first; this function writes the
+--    new ciphertext only if no secret changed meanwhile, so a concurrent write
+--    can never be overwritten with a stale value or lost.
+--
+-- 3. revoke_account_credentials() no longer deactivates the keys and
+--    certificate clients of a playbook that has another owner: those are the
+--    team's credentials, not the leaver's. They pause while the primary owner's
+--    account is disabled (a playbook key acts for the primary owner) and work
+--    again once a co-owner takes the playbook over.
+--
+-- 4. delete_account() refuses an account that is the primary owner of a
+--    playbook with co-owners: deleting the account would delete the team's
+--    playbook. The owner hands it over first. Unchanged otherwise.
+--
+-- 5. fork_playbook_with_content() lets a co-owner copy a private playbook,
+--    as an editor may.
+
+BEGIN;
+
+ALTER TABLE public.playbook_collaborators
+  DROP CONSTRAINT IF EXISTS playbook_collaborators_role_check;
+ALTER TABLE public.playbook_collaborators
+  ADD CONSTRAINT playbook_collaborators_role_check
+  CHECK (role IN ('owner', 'editor', 'auditor'));
+COMMENT ON COLUMN public.playbook_collaborators.role IS
+  'owner: every right of the primary owner, including keys, sharing and deletion. editor: content and secrets. auditor: read/export audit logs and playbook metadata only.';
+
+CREATE OR REPLACE FUNCTION public.transfer_playbook_ownership(
+  p_playbook_id uuid,
+  p_from_user_id uuid,
+  p_to_user_id uuid,
+  p_secrets jsonb DEFAULT '[]'::jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  current_owner uuid;
+  expected integer;
+  matched integer;
+  provided integer;
+  old_owner_kept boolean := false;
+  actor record;
+BEGIN
+  IF p_playbook_id IS NULL OR p_from_user_id IS NULL OR p_to_user_id IS NULL THEN
+    RAISE EXCEPTION 'playbook, current owner and new owner are required' USING ERRCODE = '22023';
+  END IF;
+  IF p_from_user_id = p_to_user_id THEN
+    RAISE EXCEPTION 'the new owner is already the owner' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_typeof(p_secrets) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'p_secrets must be a JSON array' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT user_id INTO current_owner FROM public.playbooks WHERE id = p_playbook_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'playbook not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF current_owner IS DISTINCT FROM p_from_user_id THEN
+    RAISE EXCEPTION 'ownership changed while the transfer was prepared' USING ERRCODE = '40001';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.playbook_collaborators
+    WHERE playbook_id = p_playbook_id AND user_id = p_to_user_id
+      AND role = 'owner' AND accepted_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'the new owner must be an accepted co-owner' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.account_is_active(p_to_user_id) THEN
+    RAISE EXCEPTION 'the new owner''s account is disabled' USING ERRCODE = '42501';
+  END IF;
+
+  -- Every secret of the playbook, each exactly as it was when re-encrypted.
+  PERFORM 1 FROM public.secrets WHERE playbook_id = p_playbook_id FOR UPDATE;
+  SELECT count(*) INTO expected FROM public.secrets WHERE playbook_id = p_playbook_id;
+  provided := jsonb_array_length(p_secrets);
+  SELECT count(DISTINCT s.id) INTO matched
+  FROM public.secrets s
+  JOIN jsonb_to_recordset(p_secrets) AS n(id uuid, previous_encrypted_value text, encrypted_value text, iv text, auth_tag text)
+    ON n.id = s.id
+  WHERE s.playbook_id = p_playbook_id
+    AND s.encrypted_value = n.previous_encrypted_value
+    AND n.encrypted_value IS NOT NULL AND n.iv IS NOT NULL AND n.auth_tag IS NOT NULL;
+  IF matched <> expected OR provided <> expected THEN
+    RAISE EXCEPTION 'secrets changed while the transfer was prepared' USING ERRCODE = '40001';
+  END IF;
+
+  UPDATE public.secrets s
+  SET encrypted_value = n.encrypted_value, iv = n.iv, auth_tag = n.auth_tag
+  FROM jsonb_to_recordset(p_secrets) AS n(id uuid, encrypted_value text, iv text, auth_tag text)
+  WHERE s.id = n.id AND s.playbook_id = p_playbook_id;
+
+  UPDATE public.playbooks SET user_id = p_to_user_id WHERE id = p_playbook_id;
+  UPDATE public.playbook_snapshots SET owner_user_id = p_to_user_id WHERE playbook_id = p_playbook_id;
+
+  -- The new primary owner no longer needs a membership row; the previous one
+  -- stays a co-owner unless their account is disabled (a departure).
+  DELETE FROM public.playbook_collaborators
+  WHERE playbook_id = p_playbook_id AND user_id = p_to_user_id;
+  IF public.account_is_active(p_from_user_id) THEN
+    INSERT INTO public.playbook_collaborators
+      (playbook_id, user_id, invited_by, invite_token_hash, invite_expires_at, accepted_at, role)
+    VALUES (
+      p_playbook_id, p_from_user_id, p_to_user_id,
+      encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'),
+      now(), now(), 'owner'
+    );
+    old_owner_kept := true;
+  END IF;
+
+  SELECT * INTO actor FROM audit_private.request_actor();
+  INSERT INTO public.audit_logs (playbook_id, operation, target, status, actor_type, actor_id, request_id)
+  VALUES (
+    p_playbook_id, 'playbook.transfer',
+    format('playbook:%s owner=%s->%s secrets_reencrypted=%s previous_owner_kept=%s',
+      p_playbook_id, p_from_user_id, p_to_user_id, expected, old_owner_kept),
+    'success', actor.actor_type, actor.actor_id, actor.request_id
+  );
+
+  RETURN jsonb_build_object(
+    'owner_user_id', p_to_user_id,
+    'previous_owner_user_id', p_from_user_id,
+    'previous_owner_kept', old_owner_kept,
+    'secrets_reencrypted', expected
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.transfer_playbook_ownership(uuid, uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.transfer_playbook_ownership(uuid, uuid, uuid, jsonb) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.revoke_account_credentials(p_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  user_keys integer;
+  playbook_keys integer;
+  clients integer;
+  kept integer;
+  scope uuid[];
+BEGIN
+  IF p_user_id IS NULL THEN
+    RAISE EXCEPTION 'p_user_id is required';
+  END IF;
+
+  -- Playbooks the account owns alone. A playbook with another accepted owner
+  -- keeps its keys: a co-owner takes it over with transfer_playbook_ownership.
+  scope := ARRAY(
+  SELECT p.id FROM public.playbooks p
+  WHERE p.user_id = p_user_id
+    AND NOT EXISTS (
+      SELECT 1 FROM public.playbook_collaborators c
+      WHERE c.playbook_id = p.id AND c.role = 'owner'
+        AND c.accepted_at IS NOT NULL AND c.user_id <> p_user_id
+    ));
+  SELECT count(*) - cardinality(scope) INTO kept FROM public.playbooks WHERE user_id = p_user_id;
+
+  UPDATE public.user_api_keys SET is_active = false
+  WHERE user_id = p_user_id AND is_active;
+  GET DIAGNOSTICS user_keys = ROW_COUNT;
+
+  UPDATE public.api_keys SET is_active = false
+  WHERE is_active AND playbook_id = ANY(scope);
+  GET DIAGNOSTICS playbook_keys = ROW_COUNT;
+
+  clients := 0;
+  IF to_regclass('public.secret_clients') IS NOT NULL THEN
+    EXECUTE 'UPDATE public.secret_clients SET is_active = false
+             WHERE is_active AND playbook_id = ANY($1)'
+      USING scope;
+    GET DIAGNOSTICS clients = ROW_COUNT;
+  END IF;
+
+  -- The co-owners of a shared playbook lose nothing; the leaver's membership
+  -- rows on other people's playbooks are removed by the operator separately.
+  RETURN jsonb_build_object(
+    'user_api_keys', user_keys,
+    'playbook_api_keys', playbook_keys,
+    'secret_clients', clients,
+    'shared_playbooks_kept', kept
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.revoke_account_credentials(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.revoke_account_credentials(uuid) TO service_role;
+
+create or replace function public.delete_account(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  v_profiles uuid[];
+  v_playbooks integer;
+begin
+  if p_user_id is null then
+    raise exception 'delete_account: user id is required';
+  end if;
+  if not exists (select 1 from auth.users where id = p_user_id) then
+    raise exception 'delete_account: no such user';
+  end if;
+  -- Deleting the account deletes the playbooks it owns. A playbook with
+  -- co-owners belongs to a team: it has to be handed over first.
+  if exists (
+    select 1 from public.playbooks p
+    join public.playbook_collaborators c on c.playbook_id = p.id
+    where p.user_id = p_user_id and c.role = 'owner'
+      and c.accepted_at is not null and c.user_id <> p_user_id
+  ) then
+    raise exception 'delete_account: the account is the primary owner of playbooks with co-owners'
+      using errcode = '55006', hint = 'Make a co-owner the primary owner of each shared playbook first.';
+  end if;
+
+  select coalesce(array_agg(id), '{}') into v_profiles
+    from public.profiles where auth_user_id = p_user_id;
+  select count(*) into v_playbooks
+    from public.playbooks where user_id = p_user_id;
+
+  -- publisher_id references profiles with NO ACTION. In the user's own
+  -- playbooks those rows go in the same cascade as the profile; in anyone
+  -- else's they would block the delete, so the attribution is cleared there.
+  update public.playbooks set publisher_id = null
+    where publisher_id = any(v_profiles) and user_id <> p_user_id;
+  update public.skills s set publisher_id = null
+    from public.playbooks p
+    where s.playbook_id = p.id and p.user_id <> p_user_id and s.publisher_id = any(v_profiles);
+  update public.mcp_servers m set publisher_id = null
+    from public.playbooks p
+    where m.playbook_id = p.id and p.user_id <> p_user_id and m.publisher_id = any(v_profiles);
+
+  -- No foreign key on these, so nothing would remove them.
+  -- Memberships in other people's playbooks, and invitations the user sent
+  -- that nobody has accepted yet.
+  delete from public.playbook_collaborators where user_id = p_user_id;
+  delete from public.playbook_collaborators where user_id is null and invited_by = p_user_id;
+  -- Portable backups outlive their playbook (playbook_id is SET NULL), so the
+  -- ones this account owns are removed by owner, not by playbook.
+  delete from public.playbook_snapshots where owner_user_id = p_user_id;
+  update public.playbook_snapshots set created_by = null where created_by = p_user_id;
+  -- A leftover copy of memories from an earlier migration, without a key to
+  -- playbooks. Not every deployment has it.
+  if to_regclass('public.memories_backup') is not null then
+    execute 'delete from public.memories_backup where playbook_id in (select id from public.playbooks where user_id = $1)'
+      using p_user_id;
+  end if;
+
+  delete from auth.users where id = p_user_id;
+
+  return jsonb_build_object('playbooks_deleted', v_playbooks);
+end;
+$$;
+
+-- Server-side only: the API route checks the caller's session and the typed
+-- confirmation before calling this with the service role.
+revoke execute on function public.delete_account(uuid) from public, anon, authenticated;
+grant execute on function public.delete_account(uuid) to service_role;
+
+-- Co-owners may copy a private playbook, as editors may. Unchanged otherwise.
+CREATE OR REPLACE FUNCTION public.fork_playbook_with_content(
+  p_source_id uuid, p_user_id uuid, p_guid text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  source public.playbooks%ROWTYPE;
+  fork public.playbooks%ROWTYPE;
+  source_skill public.skills%ROWTYPE;
+  new_skill_id uuid;
+  publisher uuid;
+BEGIN
+  SELECT * INTO source FROM public.playbooks WHERE id = p_source_id FOR SHARE;
+  IF NOT FOUND OR p_user_id IS NULL THEN
+    RAISE EXCEPTION 'Playbook not found' USING ERRCODE = 'P0002';
+  END IF;
+  -- Auditors may inspect audit evidence and metadata, never clone content.
+  IF source.user_id <> p_user_id AND EXISTS (
+    SELECT 1 FROM public.playbook_collaborators
+    WHERE playbook_id = source.id AND user_id = p_user_id
+      AND accepted_at IS NOT NULL AND role = 'auditor'
+  ) THEN
+    RAISE EXCEPTION 'Playbook not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF source.visibility NOT IN ('public', 'unlisted')
+     AND source.user_id <> p_user_id
+     AND NOT EXISTS (
+       SELECT 1 FROM public.playbook_collaborators
+       WHERE playbook_id = source.id AND user_id = p_user_id AND accepted_at IS NOT NULL AND role IN ('owner', 'editor')
+     ) THEN
+    RAISE EXCEPTION 'Playbook not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF p_guid IS NULL OR p_guid !~ '^[a-f0-9]{16}$' THEN
+    RAISE EXCEPTION 'Invalid fork GUID' USING ERRCODE = '22023';
+  END IF;
+  publisher := source.publisher_id;
+  IF publisher IS NULL THEN
+    SELECT id INTO publisher FROM public.profiles WHERE auth_user_id = source.user_id;
+  END IF;
+  IF publisher IS NULL THEN
+    RAISE EXCEPTION 'Publisher profile not found for source playbook';
+  END IF;
+
+  INSERT INTO public.playbooks (
+    user_id, publisher_id, guid, name, description, visibility, config, tags,
+    persona_name, persona_system_prompt, persona_metadata, instructions
+  ) VALUES (
+    p_user_id, publisher, p_guid, source.name || ' (Copy)', source.description,
+    'private', source.config, source.tags, source.persona_name,
+    source.persona_system_prompt, source.persona_metadata, source.instructions
+  ) RETURNING * INTO fork;
+
+  FOR source_skill IN SELECT * FROM public.skills WHERE playbook_id = source.id LOOP
+    INSERT INTO public.skills (
+      playbook_id, publisher_id, name, description, content, licence, priority
+    ) VALUES (
+      fork.id, COALESCE(source_skill.publisher_id, publisher), source_skill.name,
+      source_skill.description, source_skill.content, source_skill.licence, source_skill.priority
+    ) RETURNING id INTO new_skill_id;
+
+    INSERT INTO public.skill_attachments (
+      skill_id, filename, file_type, language, description, content, size_bytes
+    ) SELECT new_skill_id, filename, file_type, language, description, content, size_bytes
+      FROM public.skill_attachments WHERE skill_id = source_skill.id;
+  END LOOP;
+
+  -- Keep connection configuration and vault references. Referenced vault values
+  -- must be configured separately by the new owner in the new playbook.
+  INSERT INTO public.mcp_servers (
+    playbook_id, publisher_id, name, description, tools, resources,
+    transport_type, transport_config, source_registry, source_registry_id, source_url, source_version
+  ) SELECT fork.id, COALESCE(publisher_id, publisher), name, description, tools, resources,
+      transport_type, transport_config, source_registry, source_registry_id, source_url, source_version
+    FROM public.mcp_servers WHERE playbook_id = source.id;
+
+  RETURN to_jsonb(fork);
+END;
+$$;
+
+-- The server supplies p_user_id only after verifying a session/control-plane key.
+-- End users must never be able to choose another actor by calling this RPC directly.
+REVOKE ALL ON FUNCTION public.fork_playbook_with_content(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fork_playbook_with_content(uuid, uuid, text) TO service_role;
+
+COMMIT;
+
+-- --------------------------------------------------------------------
+-- Folded in from 20261130120000_playbook_group_sharing.sql
+-- Keep this section identical to the migration.
+
+-- Sharing a playbook with a group.
+--
+-- A playbook was shared person by person: an invite link per collaborator. In
+-- an organisation the people who should work on a playbook are usually a team
+-- that already exists somewhere, and the list changes when people join or leave.
+--
+-- 1. access_groups: a named group of accounts. Its members come from one of two
+--    sources:
+--      local  members are managed in AgentPlaybooks by the group's managers;
+--      entra  a Microsoft Entra ID security group (external_id is its object
+--             id). Membership is copied from the `groups` claim of the user's
+--             ID token at each Entra sign-in (sync_entra_group_memberships), so
+--             it works for API keys too, which carry no token.
+--    Both kinds work on every instance; an instance without Entra simply has
+--    no entra groups.
+--
+-- 2. playbook_collaborators gains group_id. A row names either a person
+--    (user_id, after an accepted invite) or a group (group_id, active at once:
+--    there is nobody to accept an invite). A group may be editor or auditor,
+--    never owner: whoever controls a group's membership would otherwise
+--    control the playbook's keys and sharing.
+--
+-- 3. group_playbook_roles() resolves what a user may do through groups. An Entra
+--    membership counts only while it is fresh (p_entra_max_age): a person
+--    removed from the group in Entra loses access once their last sign-in is
+--    older than that, even if they never sign in again.
+--
+-- 4. The audit label of a group share is group:<id>.
+--
+-- 5. find_user_id_by_email() lets the server add a person to a local group by
+--    their sign-in address.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.access_groups (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 120),
+  source text NOT NULL CHECK (source IN ('local', 'entra')),
+  external_id text,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT access_groups_external_id_check CHECK (
+    (source = 'local' AND external_id IS NULL)
+    OR (source = 'entra' AND external_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+  )
+);
+CREATE UNIQUE INDEX IF NOT EXISTS access_groups_entra_idx
+  ON public.access_groups (external_id) WHERE source = 'entra';
+COMMENT ON TABLE public.access_groups IS
+  'Groups a playbook can be shared with. local: members managed in the app. entra: a Microsoft Entra ID group (external_id = object id, lower case), members copied from ID-token group claims.';
+
+CREATE TABLE IF NOT EXISTS public.access_group_members (
+  group_id uuid NOT NULL REFERENCES public.access_groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  is_manager boolean NOT NULL DEFAULT false,
+  added_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  synced_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS access_group_members_user_idx ON public.access_group_members (user_id);
+COMMENT ON COLUMN public.access_group_members.synced_at IS
+  'When the membership was last confirmed: when it was added (local) or by the last Entra sign-in that listed the group (entra).';
+
+ALTER TABLE public.access_groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.access_group_members ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.access_groups FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.access_group_members FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.access_groups TO service_role;
+GRANT ALL ON public.access_group_members TO service_role;
+
+ALTER TABLE public.playbook_collaborators
+  ADD COLUMN IF NOT EXISTS group_id uuid REFERENCES public.access_groups(id) ON DELETE CASCADE;
+ALTER TABLE public.playbook_collaborators ALTER COLUMN invite_token_hash DROP NOT NULL;
+ALTER TABLE public.playbook_collaborators ALTER COLUMN invite_expires_at DROP NOT NULL;
+ALTER TABLE public.playbook_collaborators
+  DROP CONSTRAINT IF EXISTS playbook_collaborators_state_check;
+ALTER TABLE public.playbook_collaborators
+  ADD CONSTRAINT playbook_collaborators_state_check CHECK (
+    (group_id IS NULL AND user_id IS NULL AND accepted_at IS NULL
+      AND invite_token_hash IS NOT NULL AND invite_expires_at IS NOT NULL)
+    OR (group_id IS NULL AND user_id IS NOT NULL AND accepted_at IS NOT NULL)
+    OR (group_id IS NOT NULL AND user_id IS NULL AND accepted_at IS NOT NULL
+      AND invite_token_hash IS NULL AND role IN ('editor', 'auditor'))
+  );
+CREATE UNIQUE INDEX IF NOT EXISTS playbook_collaborators_playbook_group_idx
+  ON public.playbook_collaborators (playbook_id, group_id) WHERE group_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS playbook_collaborators_group_idx
+  ON public.playbook_collaborators (group_id) WHERE group_id IS NOT NULL;
+
+-- What a user may do on playbooks through the groups they belong to. One row
+-- per playbook, the strongest role of any group share. p_playbook_id narrows
+-- it to one playbook.
+CREATE OR REPLACE FUNCTION public.group_playbook_roles(
+  p_user_id uuid,
+  p_playbook_id uuid DEFAULT NULL,
+  p_entra_max_age interval DEFAULT interval '7 days'
+)
+RETURNS TABLE (playbook_id uuid, role text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT c.playbook_id,
+         CASE max(CASE c.role WHEN 'editor' THEN 2 ELSE 1 END) WHEN 2 THEN 'editor' ELSE 'auditor' END
+  FROM public.access_group_members m
+  JOIN public.access_groups g ON g.id = m.group_id
+  JOIN public.playbook_collaborators c ON c.group_id = m.group_id
+  WHERE m.user_id = p_user_id
+    AND (p_playbook_id IS NULL OR c.playbook_id = p_playbook_id)
+    AND (g.source = 'local' OR m.synced_at > now() - p_entra_max_age)
+  GROUP BY c.playbook_id;
+$$;
+
+-- Replace a user's Entra memberships with the groups their ID token lists.
+-- Only groups registered in access_groups are recorded; the claim's other
+-- groups are none of this instance's business. Returns how many registered
+-- groups the user is now a member of.
+CREATE OR REPLACE FUNCTION public.sync_entra_group_memberships(p_user_id uuid, p_group_ids text[])
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  ids text[] := ARRAY(SELECT DISTINCT lower(btrim(x)) FROM unnest(COALESCE(p_group_ids, '{}'::text[])) AS x);
+  kept integer;
+BEGIN
+  IF p_user_id IS NULL THEN
+    RAISE EXCEPTION 'p_user_id is required';
+  END IF;
+
+  DELETE FROM public.access_group_members m
+  USING public.access_groups g
+  WHERE g.id = m.group_id AND g.source = 'entra' AND m.user_id = p_user_id
+    AND NOT (g.external_id = ANY(ids));
+
+  INSERT INTO public.access_group_members (group_id, user_id, synced_at)
+  SELECT g.id, p_user_id, now()
+  FROM public.access_groups g
+  WHERE g.source = 'entra' AND g.external_id = ANY(ids)
+  ON CONFLICT (group_id, user_id) DO UPDATE SET synced_at = excluded.synced_at;
+  GET DIAGNOSTICS kept = ROW_COUNT;
+  RETURN kept;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.find_user_id_by_email(p_email text)
+RETURNS uuid
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  -- plpgsql, like account_is_active: the body is checked when it runs, so the
+  -- function also installs on a database whose auth.users predates deleted_at.
+  RETURN (
+    SELECT u.id FROM auth.users u
+    WHERE lower(u.email) = lower(btrim(p_email)) AND u.deleted_at IS NULL
+    LIMIT 1
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.group_playbook_roles(uuid, uuid, interval) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.sync_entra_group_memberships(uuid, text[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.find_user_id_by_email(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.group_playbook_roles(uuid, uuid, interval) TO service_role;
+GRANT EXECUTE ON FUNCTION public.sync_entra_group_memberships(uuid, text[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.find_user_id_by_email(text) TO service_role;
+
+-- Same function as in 20261025130000_audit_config_changes.sql, with a group
+-- share labelled group:<id> instead of pending-invite.
+CREATE OR REPLACE FUNCTION audit_private.record_config_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  entity text;
+  ignored text[];
+  shown text[];
+  old_row jsonb := CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END;
+  new_row jsonb := CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END;
+  row_data jsonb := COALESCE(new_row, old_row);
+  changed text[] := ARRAY[]::text[];
+  details text[] := ARRAY[]::text[];
+  col text;
+  op text;
+  label text;
+  playbook uuid;
+  actor record;
+BEGIN
+  CASE TG_TABLE_NAME
+    WHEN 'playbooks' THEN
+      entity := 'playbook';
+      ignored := ARRAY['updated_at', 'star_count', 'created_at'];
+      shown := ARRAY['visibility'];
+      playbook := (row_data ->> 'id')::uuid;
+      label := row_data ->> 'guid';
+    WHEN 'skills' THEN
+      entity := 'skill';
+      ignored := ARRAY['created_at'];
+      shown := ARRAY[]::text[];
+      playbook := (row_data ->> 'playbook_id')::uuid;
+      label := row_data ->> 'name';
+    WHEN 'mcp_servers' THEN
+      entity := 'mcp_server';
+      ignored := ARRAY['tools', 'resources', 'created_at'];
+      shown := ARRAY['transport_type'];
+      playbook := (row_data ->> 'playbook_id')::uuid;
+      label := row_data ->> 'name';
+    WHEN 'api_keys' THEN
+      entity := 'api_key';
+      ignored := ARRAY['last_used_at', 'created_at'];
+      shown := ARRAY['role', 'permissions', 'is_active', 'expires_at'];
+      playbook := (row_data ->> 'playbook_id')::uuid;
+      label := row_data ->> 'key_prefix';
+    WHEN 'playbook_collaborators' THEN
+      entity := 'collaborator';
+      ignored := ARRAY['created_at'];
+      shown := ARRAY['role'];
+      playbook := (row_data ->> 'playbook_id')::uuid;
+      label := COALESCE(row_data ->> 'user_id', 'group:' || (row_data ->> 'group_id'), 'pending-invite');
+    ELSE
+      RETURN NULL;
+  END CASE;
+
+  -- A child removed because its playbook was deleted: playbook.delete covers
+  -- it. AFTER triggers run once the cascade is complete, so the playbook is
+  -- already gone when the child's trigger fires.
+  IF TG_OP = 'DELETE' AND entity <> 'playbook'
+     AND NOT EXISTS (SELECT 1 FROM public.playbooks p WHERE p.id = playbook) THEN
+    RETURN NULL;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    FOR col IN SELECT jsonb_object_keys(new_row) LOOP
+      CONTINUE WHEN col = ANY(ignored);
+      IF new_row -> col IS DISTINCT FROM old_row -> col THEN
+        changed := changed || col;
+        IF col = ANY(shown) THEN
+          details := details || format('%s=%s->%s', col, COALESCE(old_row ->> col, 'null'), COALESCE(new_row ->> col, 'null'));
+        END IF;
+      END IF;
+    END LOOP;
+    IF cardinality(changed) = 0 THEN
+      RETURN NULL;
+    END IF;
+  ELSIF TG_OP = 'INSERT' THEN
+    FOREACH col IN ARRAY shown LOOP
+      IF new_row ? col THEN
+        details := details || format('%s=%s', col, COALESCE(new_row ->> col, 'null'));
+      END IF;
+    END LOOP;
+  END IF;
+
+  op := entity || CASE TG_OP
+    WHEN 'INSERT' THEN CASE entity WHEN 'collaborator' THEN '.invite' ELSE '.create' END
+    WHEN 'DELETE' THEN CASE entity WHEN 'collaborator' THEN '.remove' ELSE '.delete' END
+    ELSE '.update'
+  END;
+  IF TG_OP = 'UPDATE' THEN
+    IF entity = 'playbook' AND 'visibility' = ANY(changed) THEN
+      op := 'playbook.visibility';
+    ELSIF entity = 'api_key' AND 'key_hash' = ANY(changed) THEN
+      op := 'api_key.rotate';
+    ELSIF entity = 'api_key' AND (old_row ->> 'is_active')::boolean AND NOT (new_row ->> 'is_active')::boolean THEN
+      op := 'api_key.revoke';
+    ELSIF entity = 'collaborator' AND old_row ->> 'accepted_at' IS NULL AND new_row ->> 'accepted_at' IS NOT NULL THEN
+      op := 'collaborator.accept';
+    END IF;
+  END IF;
+
+  SELECT * INTO actor FROM audit_private.request_actor();
+
+  INSERT INTO public.audit_logs (playbook_id, operation, target, status, actor_type, actor_id, request_id)
+  VALUES (
+    playbook,
+    op,
+    left(concat_ws(' ',
+      entity || ':' || COALESCE(label, row_data ->> 'id'),
+      CASE WHEN cardinality(changed) > 0 THEN 'changed=' || array_to_string(changed, ',') END,
+      CASE WHEN cardinality(details) > 0 THEN array_to_string(details, ' ') END
+    ), 500),
+    'success',
+    actor.actor_type,
+    actor.actor_id,
+    actor.request_id
+  );
+  RETURN NULL;
+END;
+$$;
+
+COMMIT;

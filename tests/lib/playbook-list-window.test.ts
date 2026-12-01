@@ -9,7 +9,13 @@ const selectionLog: string[] = [];
 const filtersLog: unknown[][] = [];
 let tables: Record<string, Row[]>;
 function database() {
-  return { from(table: string) {
+  return { rpc: async (name: string, args: { p_user_id: string }) => ({
+    data: name === "group_playbook_roles"
+      ? (tables.group_roles ?? []).filter(row => row.user_id === args.p_user_id)
+        .map(({ playbook_id, role }) => ({ playbook_id, role }))
+      : null,
+    error: null,
+  }), from(table: string) {
     let columns = "*";
     let window: [number, number] | undefined;
     const filters: Array<(row: Row) => boolean> = [];
@@ -78,6 +84,17 @@ it("merges owned and accepted shared playbooks before paging, without duplicates
   expect(second[1]).not.toHaveProperty("persona_name");
   expect(JSON.stringify([...first, ...second])).not.toContain("PRIVATE_");
   expect(selectionLog.every(columns => !columns.trim().startsWith("*"))).toBe(true);
+});
+
+it("lists playbooks shared with the user's groups, with the stronger role", async () => {
+  tables.group_roles = [
+    { user_id: "user", playbook_id: "hidden", role: "auditor" },
+    { user_id: "user", playbook_id: "d", role: "editor" },
+  ];
+  const result = await listAccessiblePlaybooks("user");
+  expect(result.map(row => [row.id, row.current_user_role])).toEqual([
+    ["hidden", "auditor"], ["a", "owner"], ["b", "editor"], ["c", "owner"], ["d", "editor"],
+  ]);
 });
 
 it("treats query metacharacters literally and filters before the page window", async () => {

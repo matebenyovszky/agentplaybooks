@@ -22,7 +22,8 @@ import {
   Play,
   Sun,
   Moon,
-  Laptop
+  Laptop,
+  Users
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 
@@ -75,6 +76,11 @@ export default function DashboardLayout({
       label: t("common.explore"),
       href: "/explore",
       icon: <Globe className="h-5 w-5 text-emerald-400" />,
+    },
+    {
+      label: "Groups",
+      href: "/dashboard/groups",
+      icon: <Users className="h-5 w-5 text-violet-400" />,
     },
     {
       label: "Settings",
