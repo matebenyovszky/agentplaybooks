@@ -164,10 +164,10 @@ export default function DashboardPage() {
               >
                 <div className="flex items-start justify-between mb-4">
                   <h3 className="min-w-0 wrap-anywhere text-lg font-semibold text-neutral-900 dark:text-white">{playbook.name}</h3>
-                  {playbook.current_user_role === "editor" || playbook.current_user_role === "auditor" ? (
+                  {playbook.current_user_role === "editor" || playbook.current_user_role === "auditor" || (playbook.current_user_role === "owner" && user?.id && playbook.user_id !== user.id) ? (
                     <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-500/10 px-2 py-1 rounded-full">
                       <UsersRound className="h-3 w-3" />
-                      {playbook.current_user_role === "auditor" ? "Auditor" : "Shared"}
+                      {playbook.current_user_role === "auditor" ? "Auditor" : playbook.current_user_role === "owner" ? "Co-owner" : "Shared"}
                     </span>
                   ) : playbook.visibility === 'public' ? (
                     <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-500/10 px-2 py-1 rounded-full">

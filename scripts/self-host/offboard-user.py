@@ -12,6 +12,9 @@ The API also refuses a banned account's remaining credentials and unexpired
 session tokens on their next request (public.account_is_active), so step 2 is
 the durable record rather than the only barrier. Playbooks, memberships and the
 audit trail are left as they are; reassign or delete the playbooks separately.
+A playbook with co-owners keeps its API keys and certificate clients: they pause
+while the account is banned and resume once a co-owner makes themselves the
+primary owner (Sharing tab, or POST /api/playbooks/<id>/ownership).
 
 The service-role key is read from the environment, never from the command line.
 """

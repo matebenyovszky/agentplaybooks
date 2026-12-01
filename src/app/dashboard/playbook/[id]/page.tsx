@@ -162,7 +162,8 @@ export default function PlaybookEditorPage({ params }: { params: Promise<{ id: s
     const playbookId = pb.id;
 
     // Now fetch related data using the actual playbook ID
-    const owner = userId !== null && pb.user_id === userId;
+    // The primary owner and co-owners alike: the API resolves both to "owner".
+    const owner = userId !== null && (pb.user_id === userId || pb.current_user_role === "owner");
     const loadStorage = createSupabaseAdapter(playbookId, pb.guid);
     const runsRequest = loadStorage.getRuns();
     // Reuse the run list instead of fetching it again inside getCanvases().
@@ -1924,7 +1925,12 @@ export default function PlaybookEditorPage({ params }: { params: Promise<{ id: s
                 <UsersRound className="h-5 w-5 text-blue-500" />
                 Sharing
               </h2>
-              <CollaborationManager playbookId={playbook.id} />
+              <CollaborationManager
+                playbookId={playbook.id}
+                primaryOwnerId={playbook.user_id}
+                currentUserId={currentUserId}
+                onOwnershipChanged={() => { void loadPlaybook(); }}
+              />
             </motion.div>
           )}
 

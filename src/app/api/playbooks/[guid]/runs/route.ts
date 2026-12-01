@@ -2,7 +2,7 @@ import { handle } from "hono/vercel";
 import { createApiApp } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, validateApiKey } from "@/app/api/_shared/auth";
-import { getPlaybookByGuid } from "@/app/api/_shared/guards";
+import { getPlaybookAccessRole, getPlaybookByGuid } from "@/app/api/_shared/guards";
 import { matchesPlaybook } from "@/lib/playbook-identifier";
 
 const app = createApiApp("/api/playbooks/:guid/runs");
@@ -17,7 +17,8 @@ app.get("/", async (c) => {
   if (!playbook) return c.json({ error: "Playbook not found or access denied" }, 404);
 
   let query = getServiceSupabase().from("playbook_runs").select("*").eq("playbook_id", playbook.id);
-  if (!apiKey && user && "user_id" in playbook && playbook.user_id !== user.id) query = query.eq("created_by", user.id);
+  // Owners and co-owners see every run; other members see the runs they started.
+  if (!apiKey && user && (await getPlaybookAccessRole(user.id, playbook.id)) !== "owner") query = query.eq("created_by", user.id);
   const { data, error } = await query.order("updated_at", { ascending: false });
   if (error) return c.json({ error: error.message }, 500);
   return c.json(data || []);

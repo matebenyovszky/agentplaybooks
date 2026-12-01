@@ -1,6 +1,7 @@
 import { getServiceSupabase } from "./supabase";
 import type { Playbook } from "@/lib/supabase/types";
 import { playbookIdentifierColumn } from "@/lib/playbook-identifier";
+import { groupPlaybookRoles, strongerRole } from "@/lib/access-groups";
 import {
   roleMayWrite,
   type PlaybookAccessRole,
@@ -27,7 +28,12 @@ export async function resolvePlaybookId(identifier: string): Promise<string> {
   return data?.id ?? identifier;
 }
 
-export async function checkPlaybookOwnership(userId: string, playbookId: string): Promise<boolean> {
+/**
+ * Is the user the playbook's primary owner (playbooks.user_id)? The primary
+ * owner's account anchors the vault encryption. For permission checks use
+ * checkPlaybookOwnership, which also admits co-owners.
+ */
+export async function checkPlaybookPrimaryOwnership(userId: string, playbookId: string): Promise<boolean> {
   const { data: playbook, error } = await getServiceSupabase()
     .from("playbooks")
     .select("id")
@@ -46,7 +52,7 @@ export async function getPlaybookAccessRole(
   userId: string,
   playbookId: string
 ): Promise<PlaybookAccessRole | null> {
-  if (await checkPlaybookOwnership(userId, playbookId)) {
+  if (await checkPlaybookPrimaryOwnership(userId, playbookId)) {
     return "owner";
   }
 
@@ -62,8 +68,24 @@ export async function getPlaybookAccessRole(
     throw new Error(`Failed to check playbook collaboration: ${error.message}`);
   }
 
-  if (!collaborator) return null;
-  return collaborator.role === "auditor" ? "auditor" : "editor";
+  const direct: PlaybookAccessRole | null = !collaborator ? null
+    : collaborator.role === "owner" ? "owner"
+    : collaborator.role === "auditor" ? "auditor" : "editor";
+  if (direct === "owner") return direct;
+
+  // A share with a group the user belongs to. The stronger role wins, so an
+  // editor group lifts a person invited as auditor, and the other way round.
+  const viaGroup = (await groupPlaybookRoles(userId, playbookId)).get(playbookId) ?? null;
+  return strongerRole(direct, viaGroup);
+}
+
+/**
+ * May the user act as an owner: the primary owner or an accepted co-owner?
+ * Co-owners hold every owner right, including keys, sharing, visibility and
+ * deletion.
+ */
+export async function checkPlaybookOwnership(userId: string, playbookId: string): Promise<boolean> {
+  return (await getPlaybookAccessRole(userId, playbookId)) === "owner";
 }
 
 export async function checkPlaybookWriteAccess(userId: string, playbookId: string): Promise<boolean> {

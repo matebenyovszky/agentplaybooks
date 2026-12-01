@@ -62,7 +62,7 @@ describe("account offboarding in PostgreSQL", () => {
 
   it("revokes every credential of the account and nobody else's", async () => {
     const result = await one<Record<string, number>>(`select revoke_account_credentials('${LEAVER}') as v`);
-    expect(result).toEqual({ user_api_keys: 1, playbook_api_keys: 1, secret_clients: 1 });
+    expect(result).toEqual({ user_api_keys: 1, playbook_api_keys: 1, secret_clients: 1, shared_playbooks_kept: 0 });
     const active = async (table: string, column: string, id: string) =>
       one<number>(`select count(*)::int as v from ${table} where ${column} = '${id}' and is_active`);
     expect(await active("api_keys", "playbook_id", LEAVER_PB)).toBe(0);
@@ -79,7 +79,7 @@ describe("account offboarding in PostgreSQL", () => {
 
   it("is idempotent", async () => {
     expect(await one<Record<string, number>>(`select revoke_account_credentials('${LEAVER}') as v`))
-      .toEqual({ user_api_keys: 0, playbook_api_keys: 0, secret_clients: 0 });
+      .toEqual({ user_api_keys: 0, playbook_api_keys: 0, secret_clients: 0, shared_playbooks_kept: 0 });
   });
 
   it("cannot be called by the browser roles", async () => {

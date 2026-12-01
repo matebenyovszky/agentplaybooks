@@ -96,18 +96,49 @@ export type PlaybookStarsUpdate = Partial<PlaybookStarsRow>;
 export type PlaybookCollaboratorsRow = {
   id: string;
   playbook_id: string;
+  /** The person, once an invite is accepted. Null on a pending invite and on a group share. */
   user_id: string | null;
+  /** A group share (access_groups.id): active at once, editor or auditor only. */
+  group_id: string | null;
   invited_by: string;
-  invite_token_hash: string;
-  invite_expires_at: string;
+  /** Null on a group share. */
+  invite_token_hash: string | null;
+  /** Null on a group share. */
+  invite_expires_at: string | null;
   accepted_at: string | null;
   created_at: string;
-  /** `editor` (default) or `auditor`. Missing on rows written before the compliance migration. */
-  role: "editor" | "auditor";
+  /** `editor` (default), `owner` (co-owner) or `auditor`. Missing on rows written before the compliance migration. */
+  role: "owner" | "editor" | "auditor";
 };
 
 export type PlaybookCollaboratorsInsert = Partial<PlaybookCollaboratorsRow>;
 export type PlaybookCollaboratorsUpdate = Partial<PlaybookCollaboratorsRow>;
+
+/** A group a playbook can be shared with; see 20261130120000_playbook_group_sharing.sql. */
+export type AccessGroupsRow = {
+  id: string;
+  name: string;
+  /** local: members managed in the app. entra: a Microsoft Entra ID group. */
+  source: "local" | "entra";
+  /** The Entra group's object id (lower case); null for a local group. */
+  external_id: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+export type AccessGroupsInsert = Partial<AccessGroupsRow>;
+export type AccessGroupsUpdate = Partial<AccessGroupsRow>;
+
+export type AccessGroupMembersRow = {
+  group_id: string;
+  user_id: string;
+  /** May manage a local group's members and name. */
+  is_manager: boolean;
+  added_by: string | null;
+  /** When the membership was last confirmed (Entra: last sign-in that listed the group). */
+  synced_at: string;
+};
+export type AccessGroupMembersInsert = Partial<AccessGroupMembersRow>;
+export type AccessGroupMembersUpdate = Partial<AccessGroupMembersRow>;
 
 /**
  * Persona type (logical model)
@@ -546,6 +577,18 @@ export interface Database {
         Update: PlaybookCollaboratorsUpdate;
         Relationships: [];
       };
+      access_groups: {
+        Row: AccessGroupsRow;
+        Insert: AccessGroupsInsert;
+        Update: AccessGroupsUpdate;
+        Relationships: [];
+      };
+      access_group_members: {
+        Row: AccessGroupMembersRow;
+        Insert: AccessGroupMembersInsert;
+        Update: AccessGroupMembersUpdate;
+        Relationships: [];
+      };
       skills: {
         Row: SkillsRow;
         Insert: SkillsInsert;
@@ -636,6 +679,8 @@ export interface Database {
 export type Playbook = Database["public"]["Tables"]["playbooks"]["Row"];
 export type PlaybookStar = Database["public"]["Tables"]["playbook_stars"]["Row"];
 export type PlaybookCollaborator = Database["public"]["Tables"]["playbook_collaborators"]["Row"];
+export type AccessGroup = Database["public"]["Tables"]["access_groups"]["Row"];
+export type AccessGroupMember = Database["public"]["Tables"]["access_group_members"]["Row"];
 export type Skill = Database["public"]["Tables"]["skills"]["Row"];
 export type MCPServer = Database["public"]["Tables"]["mcp_servers"]["Row"];
 export type Canvas = Database["public"]["Tables"]["canvas"]["Row"];
