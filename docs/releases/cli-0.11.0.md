@@ -9,6 +9,15 @@ server side, `GET /api/playbooks/:guid` serves a private playbook to a
 collaborator's user key with that collaborator's role, or to a playbook key that
 may read every part of the payload (#285, #286).
 
+With the same key, `hermes sync` also fills the managed `.env` from the
+bundle's own vault: `config.hermes.secrets` lists secret names, and each sync
+reads their values, so a rotated value reaches every machine on its next sync.
+Only names live in the bundle. A secret that cannot be read keeps its previous
+value and the sync says why; one the bundle stops listing is removed. The key
+needs `secrets:read` (the bundle's own key, or a user key of its owner or an
+editor, which the reveal route now accepts), and each secret must allow reveal
+by API key (#292, #293).
+
 Desktop agents can sign in with Microsoft Entra ID instead of carrying an
 `apb_` key, on instances that configure `ENTRA_TENANT_ID` and
 `ENTRA_CLIENT_ID`. `login`, `token`, `whoami` and `logout` accept `--entra`
