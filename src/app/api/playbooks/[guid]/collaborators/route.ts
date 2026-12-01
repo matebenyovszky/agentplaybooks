@@ -5,6 +5,8 @@ import { getAuthenticatedUser } from "@/app/api/_shared/auth";
 import { checkPlaybookOwnership } from "@/app/api/_shared/guards";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { generateInviteToken, hashToken } from "@/lib/utils";
+import { isCollaboratorRole } from "@/lib/audit-access";
+import { isGroupShareRole } from "@/lib/access-groups";
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 const MAX_COLLABORATION_ROWS = 25;
@@ -36,7 +38,7 @@ export async function GET(
   const supabase = getServiceSupabase();
   const { data, error } = await supabase
     .from("playbook_collaborators")
-    .select("id, user_id, role, invite_expires_at, accepted_at, created_at")
+    .select("id, user_id, group_id, role, invite_expires_at, accepted_at, created_at")
     .eq("playbook_id", playbook.id)
     .order("created_at", { ascending: false });
 
@@ -54,10 +56,28 @@ export async function GET(
     }
   }
 
+  // Owners choose whom to hand a playbook over to, and a self-hosted instance
+  // often has no profiles at all: name members by their sign-in address too.
+  const emails = new Map<string, string>();
+  await Promise.all(userIds.map(async (id) => {
+    const { data: account } = await supabase.auth.admin.getUserById(id).catch(() => ({ data: null }));
+    if (account?.user?.email) emails.set(id, account.user.email);
+  }));
+
+  const groupIds = (data || []).flatMap((row) => row.group_id ? [row.group_id] : []);
+  const groups = new Map<string, { id: string; name: string; source: string; external_id: string | null }>();
+  if (groupIds.length > 0) {
+    const { data: groupRows } = await supabase
+      .from("access_groups").select("id, name, source, external_id").in("id", groupIds);
+    for (const group of groupRows || []) groups.set(group.id, group);
+  }
+
   return Response.json((data || []).map((row) => ({
     ...row,
     display_name: row.user_id ? profileNames.get(row.user_id) || null : null,
-    status: row.accepted_at ? "active" : new Date(row.invite_expires_at) <= new Date() ? "expired" : "pending",
+    email: row.user_id ? emails.get(row.user_id) || null : null,
+    group: row.group_id ? groups.get(row.group_id) ?? null : null,
+    status: row.accepted_at ? "active" : new Date(row.invite_expires_at ?? 0) <= new Date() ? "expired" : "pending",
   })));
 }
 
@@ -90,8 +110,43 @@ async function handlePOST(
 
   const body = await request.json().catch(() => ({} as Record<string, unknown>));
   const role = body.role === undefined || body.role === null ? "editor" : body.role;
-  if (role !== "editor" && role !== "auditor") {
-    return Response.json({ error: "Invalid role. Expected editor or auditor." }, { status: 400 });
+
+  // Share with a group: active at once, no invite to accept. A group may be
+  // editor or auditor, never owner: whoever controls its membership would
+  // otherwise control the playbook's keys and sharing.
+  if (body.group_id !== undefined) {
+    if (typeof body.group_id !== "string") {
+      return Response.json({ error: "group_id must be a group id." }, { status: 400 });
+    }
+    if (!isGroupShareRole(role)) {
+      return Response.json({ error: "A group can be editor or auditor." }, { status: 400 });
+    }
+    const { data: group } = await supabase
+      .from("access_groups").select("id, name, source, external_id").eq("id", body.group_id).maybeSingle();
+    if (!group) return Response.json({ error: "Group not found" }, { status: 404 });
+    const { data: share, error: shareError } = await supabase
+      .from("playbook_collaborators")
+      .insert({
+        playbook_id: playbook.id,
+        group_id: group.id,
+        invited_by: user.id,
+        accepted_at: new Date().toISOString(),
+        role,
+      })
+      .select("id, group_id, role, accepted_at, created_at")
+      .single();
+    if (shareError) {
+      const duplicate = shareError.code === "23505";
+      return Response.json(
+        { error: duplicate ? "This playbook is already shared with that group." : shareError.message },
+        { status: duplicate ? 409 : 500 },
+      );
+    }
+    return Response.json({ ...share, user_id: null, group, status: "active" }, { status: 201 });
+  }
+
+  if (!isCollaboratorRole(role)) {
+    return Response.json({ error: "Invalid role. Expected owner, editor or auditor." }, { status: 400 });
   }
 
   const token = generateInviteToken();

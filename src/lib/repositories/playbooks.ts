@@ -2,6 +2,7 @@ import { getServerServiceSupabase as getServiceSupabase } from "@/lib/supabase/s
 import type { Playbook } from "@/lib/supabase/types";
 import { generateGuid } from "@/lib/utils";
 import { playbookViewForRole, type PlaybookAccessRole } from "@/lib/audit-access";
+import { groupPlaybookRoles, strongerRole } from "@/lib/access-groups";
 
 export type { PlaybookAccessRole };
 
@@ -129,10 +130,11 @@ export async function listAccessiblePlaybooks(
     return options ? query.range(0, Math.min(1000, options.offset + options.limit) - 1) : query;
   };
 
-  const [ownedResult, membershipResult] = await Promise.all([
+  const [ownedResult, membershipResult, groupRoles] = await Promise.all([
     selectWindow(),
     supabase.from("playbook_collaborators").select("playbook_id, role")
       .eq("user_id", userId).not("accepted_at", "is", null),
+    groupPlaybookRoles(userId),
   ]);
   const { data: ownedData, error: ownedError } = ownedResult;
   const { data: memberships, error: membershipError } = membershipResult;
@@ -144,13 +146,17 @@ export async function listAccessiblePlaybooks(
     throw new Error(membershipError.message);
   }
 
-  const sharedIds = (memberships || []).map(({ playbook_id }) => playbook_id);
   const roleByPlaybook = new Map<string, PlaybookAccessRole>(
     (memberships || []).map((row) => [
       row.playbook_id,
-      row.role === "auditor" ? "auditor" : "editor",
+      row.role === "owner" ? "owner" : row.role === "auditor" ? "auditor" : "editor",
     ]),
   );
+  // Playbooks shared with a group the user belongs to; the stronger role wins.
+  for (const [playbookId, role] of groupRoles) {
+    roleByPlaybook.set(playbookId, strongerRole(roleByPlaybook.get(playbookId) ?? null, role) ?? role);
+  }
+  const sharedIds = [...roleByPlaybook.keys()];
   let sharedData: typeof ownedData = [];
   if (sharedIds.length > 0) {
     const sharedResult = await selectWindow(sharedIds);

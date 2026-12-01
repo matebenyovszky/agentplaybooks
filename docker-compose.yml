@@ -66,3 +66,6 @@ services:
       # Supabase Auth azure provider. See public/docs/self-hosting.md.
       ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
       ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      # How long an Entra group membership counts after the sign-in that
+      # confirmed it (hours, default 168). See public/docs/self-hosting.md.
+      ENTRA_GROUP_MAX_AGE_HOURS: ${ENTRA_GROUP_MAX_AGE_HOURS:-}

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({ user: { id: "user-1" } as { id: string } | null }));
 const calls = vi.hoisted(() => ({
   rpc: [] as Array<{ name: string; args: unknown }>,
-  rpcResult: { data: { playbooks_deleted: 3 } as unknown, error: null as null | { message: string } },
+  rpcResult: { data: { playbooks_deleted: 3 } as unknown, error: null as null | { message: string; code?: string } },
   email: "Owner@Example.invalid" as string | null,
 }));
 
@@ -91,6 +91,13 @@ describe("DELETE /api/user/account", () => {
     const response = await DELETE(request({ confirm_email: "owner@example.invalid" }));
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toMatchObject({ error: expect.stringMatching(/nothing was removed/) });
+  });
+
+  it("explains that co-owned playbooks have to be handed over first", async () => {
+    calls.rpcResult = { data: null, error: { code: "55006", message: "delete_account: the account is the primary owner of playbooks with co-owners" } };
+    const response = await DELETE(request({ confirm_email: "owner@example.invalid" }));
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ error: expect.stringMatching(/co-owner the primary owner.*Nothing was deleted/) });
   });
 
   it("does not delete an account whose auth record has no email to confirm against", async () => {
