@@ -82,7 +82,7 @@ jobs:
           path: dist/sbom/
       # Pin a release tag: this repo has no floating `v4` ref, and GitHub
       # resolves `uses:` even when the step's `if:` is false (PRs).
-      - uses: sigstore/cosign-installer@v4.1.2
+      - uses: sigstore/cosign-installer@v4.1.4
         if: startsWith(github.ref, 'refs/tags/cli-v')
 
       - name: Sign SBOMs (tags only, GitHub OIDC)
