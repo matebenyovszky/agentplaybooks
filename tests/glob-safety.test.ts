@@ -13,9 +13,17 @@ describe("glob dependency safety", () => {
     const result = probe(`
       import { Minimatch } from 'minimatch';
       const pattern = Array(12).fill('**/../a/b').join('/');
-      const matcher = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 64 });
-      console.log(JSON.stringify({ patterns: matcher.set.length }));
+      // minimatch >= 11.0.10 refuses such a pattern outright instead of
+      // returning a trimmed set; both are bounded. Anything else is rethrown.
+      try {
+        const matcher = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 64 });
+        console.log(JSON.stringify({ patterns: matcher.set.length }));
+      } catch (error) {
+        if (!(error instanceof RangeError) || !/too many patterns/.test(error.message)) throw error;
+        console.log(JSON.stringify({ refused: true }));
+      }
     `);
+    if (result.refused) return;
     expect(result.patterns).toBeGreaterThan(0);
     expect(result.patterns).toBeLessThanOrEqual(64);
   });
