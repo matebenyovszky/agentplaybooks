@@ -5,6 +5,11 @@ const { getServiceSupabaseMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("./supabase", () => ({ getServiceSupabase: getServiceSupabaseMock }));
+const { groupRoles } = vi.hoisted(() => ({ groupRoles: new Map<string, "editor" | "auditor">() }));
+vi.mock("@/lib/access-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/access-groups")>()),
+  groupPlaybookRoles: vi.fn(async () => groupRoles),
+}));
 
 import {
   checkPlaybookWriteAccess,
@@ -40,6 +45,7 @@ function mockSupabaseResults(...results: QueryResult[]) {
 describe("playbook access guards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    groupRoles.clear();
   });
 
   it("returns owner without querying collaborator membership", async () => {
@@ -86,6 +92,31 @@ describe("playbook access guards", () => {
     );
 
     await expect(getPlaybookAccessRole("viewer-1", "playbook-1")).resolves.toBeNull();
+  });
+
+  it("grants a group's role to a member who has no share of their own", async () => {
+    mockSupabaseResults({ data: null, error: null }, { data: null, error: null });
+    groupRoles.set("playbook-1", "editor");
+
+    await expect(getPlaybookAccessRole("member-1", "playbook-1")).resolves.toBe("editor");
+  });
+
+  it("takes the stronger of a person's own share and a group's", async () => {
+    mockSupabaseResults({ data: null, error: null }, { data: { id: "c", role: "auditor" }, error: null });
+    groupRoles.set("playbook-1", "editor");
+    await expect(getPlaybookAccessRole("member-1", "playbook-1")).resolves.toBe("editor");
+
+    mockSupabaseResults({ data: null, error: null }, { data: { id: "c", role: "editor" }, error: null });
+    groupRoles.set("playbook-1", "auditor");
+    await expect(getPlaybookAccessRole("member-1", "playbook-1")).resolves.toBe("editor");
+  });
+
+  it("does not look at groups for a co-owner", async () => {
+    const { groupPlaybookRoles } = await import("@/lib/access-groups");
+    mockSupabaseResults({ data: null, error: null }, { data: { id: "c", role: "owner" }, error: null });
+
+    await expect(getPlaybookAccessRole("co-owner-1", "playbook-1")).resolves.toBe("owner");
+    expect(groupPlaybookRoles).not.toHaveBeenCalled();
   });
 
   it("does not query membership for a public playbook", async () => {

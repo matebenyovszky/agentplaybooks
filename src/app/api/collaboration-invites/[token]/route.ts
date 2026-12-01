@@ -22,7 +22,7 @@ export async function GET(
 ) {
   const { token } = await params;
   const invite = await findInvite(token);
-  if (!invite || invite.accepted_at || invite.user_id || new Date(invite.invite_expires_at) <= new Date()) {
+  if (!invite || invite.accepted_at || invite.user_id || new Date(invite.invite_expires_at ?? 0) <= new Date()) {
     return Response.json({ error: "Invite is invalid or expired" }, { status: 404 });
   }
 
@@ -43,7 +43,7 @@ async function handlePOST(
 
   const { token } = await params;
   const invite = await findInvite(token);
-  if (!invite || invite.accepted_at || invite.user_id || new Date(invite.invite_expires_at) <= new Date()) {
+  if (!invite || invite.accepted_at || invite.user_id || new Date(invite.invite_expires_at ?? 0) <= new Date()) {
     return Response.json({ error: "Invite is invalid or expired" }, { status: 404 });
   }
 

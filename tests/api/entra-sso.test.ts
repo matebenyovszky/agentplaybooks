@@ -5,6 +5,15 @@ vi.mock("@/app/api/_shared/account-status", () => ({
   accountIsActive: async (_request: Request, userId: string) => activeAccounts.has(userId),
 }));
 
+const { syncedGroups } = vi.hoisted(() => ({ syncedGroups: [] as Array<[string, string[]]> }));
+vi.mock("@/lib/access-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/access-groups")>()),
+  syncEntraGroupMemberships: vi.fn(async (userId: string, groups: string[]) => {
+    syncedGroups.push([userId, groups]);
+    return groups.length;
+  }),
+}));
+
 import { GET, POST } from "@/app/api/auth/entra/route";
 import { entraConfig, idTokenMatches, unverifiedJwtClaims } from "@/lib/entra-sso";
 
@@ -51,12 +60,35 @@ describe("Entra ID sign-in for desktop agents", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const body = await response.json();
-    expect(body).toEqual({ token_type: "bearer", access_token: "session-jwt", expires_at: 2_000_000_000, user: { id: "user-1", email: "kollega@example.test" } });
+    expect(body).toEqual({
+      token_type: "bearer", access_token: "session-jwt", expires_at: 2_000_000_000,
+      user: { id: "user-1", email: "kollega@example.test" }, entra_groups: "absent",
+    });
     expect(JSON.stringify(body)).not.toContain("gotrue-refresh");
     const [url, init] = gotrue.mock.calls[0];
     expect(url).toBe("https://apbks-auth.example.test/auth/v1/token?grant_type=id_token");
     expect(init.headers).toMatchObject({ apikey: "anon-key" });
     expect(JSON.parse(init.body)).toMatchObject({ provider: "azure", nonce: "raw" });
+  });
+
+  it("copies the verified token's groups into the user's Entra memberships", async () => {
+    syncedGroups.length = 0;
+    const group = "33333333-3333-4333-8333-333333333333";
+    const response = await post({ id_token: idToken({ tid: TENANT, aud: CLIENT, groups: [group.toUpperCase(), "not-a-guid"] }) });
+
+    expect((await response.json()).entra_groups).toBe(1);
+    expect(syncedGroups).toEqual([["user-1", [group]]]);
+  });
+
+  it("leaves memberships alone on a group overage or a refused token", async () => {
+    syncedGroups.length = 0;
+    const overage = await post({ id_token: idToken({ tid: TENANT, aud: CLIENT, _claim_names: { groups: "src1" } }) });
+    expect((await overage.json()).entra_groups).toBe("overage");
+
+    gotrue.mockResolvedValueOnce(Response.json({ msg: "bad audience" }, { status: 400 }));
+    const refused = await post({ id_token: idToken({ tid: TENANT, aud: CLIENT, groups: ["33333333-3333-4333-8333-333333333333"] }) });
+    expect(refused.status).toBe(401);
+    expect(syncedGroups).toEqual([]);
   });
 
   it("turns away tokens for another tenant or app before asking Supabase Auth", async () => {
