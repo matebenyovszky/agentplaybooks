@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -11,6 +12,60 @@ import { useLocale, useTranslations } from "next-intl";
 import { createBrowserClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { useTheme } from "@/components/theme-provider";
+
+/**
+ * A dropdown panel for the floating navbar, drawn into <body> right below its
+ * button. It cannot live inside the navbar: the bar scrolls sideways on narrow
+ * screens (`overflow-x-auto`), and CSS then also clips it vertically, so a
+ * panel inside it was cut off and only a scrollbar showed (#224 regression).
+ */
+function NavMenu({
+  open,
+  anchor,
+  className,
+  children,
+}: {
+  open: boolean;
+  anchor: React.RefObject<HTMLElement | null>;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = anchor.current?.getBoundingClientRect();
+      if (rect) setPosition({ top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, anchor]);
+
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <AnimatePresence>
+      {open && position && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.15 }}
+          style={{ top: position.top, right: position.right }}
+          className={cn(
+            "fixed z-[5001] py-2 dark:bg-neutral-900 bg-white border dark:border-neutral-700 border-neutral-200 rounded-lg shadow-xl",
+            className,
+          )}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
 
 export const FloatingNav = ({
   navItems: customNavItems,
@@ -31,6 +86,8 @@ export const FloatingNav = ({
   const [visible, setVisible] = useState(true);
   const [lastScrollY, setLastScrollY] = useState(0);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langButton = useRef<HTMLButtonElement>(null);
+  const userButton = useRef<HTMLButtonElement>(null);
   // The locale next-intl already resolved for this request. `src/i18n/request.ts`
   // reads the `NEXT_LOCALE` cookie server-side, so the value is identical on the
   // server and on the client — no state to hold, and nothing to hydrate around.
@@ -99,6 +156,9 @@ export const FloatingNav = ({
         setVisible(true);
       } else if (currentScrollY > lastScrollY) {
         setVisible(false);
+        // The panels sit outside the bar; close them as it slides away.
+        setLangMenuOpen(false);
+        setUserMenuOpen(false);
       } else {
         setVisible(true);
       }
@@ -193,8 +253,12 @@ export const FloatingNav = ({
         {user ? (
           <div className="relative">
             <button
+              ref={userButton}
+              aria-haspopup="menu"
+              aria-expanded={userMenuOpen}
               onClick={(e) => {
                 e.stopPropagation();
+                setLangMenuOpen(false);
                 setUserMenuOpen(!userMenuOpen);
               }}
               className="flex items-center gap-2 text-sm font-medium border border-amber-500/50 dark:text-white text-neutral-900 px-3 py-2 rounded-full hover:border-amber-400 hover:bg-amber-500/10 transition-all"
@@ -205,16 +269,7 @@ export const FloatingNav = ({
               <ChevronDown className={cn("h-3 w-3 transition-transform", userMenuOpen && "rotate-180")} />
             </button>
 
-            <AnimatePresence>
-              {userMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute top-full right-0 mt-2 py-2 dark:bg-neutral-900 bg-white border dark:border-neutral-700 border-neutral-200 rounded-lg shadow-xl min-w-[180px]"
-                  onClick={(e) => e.stopPropagation()}
-                >
+            <NavMenu open={userMenuOpen} anchor={userButton} className="min-w-[180px]">
                   <div className="px-4 py-2 border-b dark:border-neutral-700 border-neutral-200">
                     <p className="text-xs dark:text-neutral-400 text-neutral-500 truncate">{user.email}</p>
                   </div>
@@ -238,9 +293,7 @@ export const FloatingNav = ({
                       <span>{t("dashboard.signOut")}</span>
                     </button>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            </NavMenu>
           </div>
         ) : (
           <Link
@@ -270,8 +323,13 @@ export const FloatingNav = ({
         {/* Language selector */}
         <div className="relative">
           <button
+            ref={langButton}
+            aria-haspopup="menu"
+            aria-expanded={langMenuOpen}
+            aria-label={localeNames[currentLocale]}
             onClick={(e) => {
               e.stopPropagation();
+              setUserMenuOpen(false);
               setLangMenuOpen(!langMenuOpen);
             }}
             className="flex items-center gap-1 text-sm dark:text-neutral-50 text-neutral-600 dark:hover:text-amber-400 hover:text-amber-600 transition-colors px-2 py-1"
@@ -280,16 +338,7 @@ export const FloatingNav = ({
             <ChevronDown className={cn("h-3 w-3 transition-transform", langMenuOpen && "rotate-180")} />
           </button>
 
-          <AnimatePresence>
-            {langMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.15 }}
-                className="absolute top-full right-0 mt-2 py-2 dark:bg-neutral-900 bg-white border dark:border-neutral-700 border-neutral-200 rounded-lg shadow-xl min-w-[140px]"
-                onClick={(e) => e.stopPropagation()}
-              >
+          <NavMenu open={langMenuOpen} anchor={langButton} className="min-w-[140px]">
                 {locales.map((locale) => (
                   <button
                     key={locale}
@@ -303,9 +352,7 @@ export const FloatingNav = ({
                     <span>{localeNames[locale]}</span>
                   </button>
                 ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          </NavMenu>
         </div>
       </motion.div>
     </AnimatePresence>
