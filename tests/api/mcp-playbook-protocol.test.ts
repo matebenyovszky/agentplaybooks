@@ -62,7 +62,7 @@ describe("AgentPlaybooks playbook MCP transport", () => {
         expect(await response.json()).toEqual({ jsonrpc: "2.0", id, result: {} });
       }
       const modern = await POST(mcpRequest({ id: 2, method: "ping", params: {
-        _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+        _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} },
       } }, { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "ping" }));
       expect(modern.status).toBe(404);
       expect((await modern.json()).error.code).toBe(-32601);

@@ -225,7 +225,7 @@ Authorization: Bearer apb_live_xxx
 Content-Type: application/json
 ```
 
-This operation is published as `proxySecretRequest` by the playbook-specific OpenAPI document at `GET /api/playbooks/PLAYBOOK_GUID?format=openapi`. It forwards supported upstream SSE, NDJSON, JSON, and binary bodies incrementally while keeping the provider credential server-side. It is intentionally separate from the Management API's user-wide credential: use a playbook API key with `secrets:read` or `full` permission. See [Streaming REST/OpenAPI without MCP](./api-reference.md#streaming-restopenapi-without-mcp) for request examples and the full response contract.
+This operation is published as `proxySecretRequest` by the playbook-specific OpenAPI document at `GET /api/playbooks/PLAYBOOK_GUID?format=openapi`. It forwards supported upstream SSE, NDJSON, JSON, and binary bodies incrementally while keeping the provider credential server-side. It is intentionally separate from the Management API's user-wide credential: use a playbook API key with `secrets:read` or `full` permission. See [Streaming REST/OpenAPI without MCP](./api-reference.md#streaming-rest-openapi-without-mcp) for request examples and the full response contract.
 
 ### Endpoints
 
