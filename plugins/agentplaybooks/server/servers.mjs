@@ -30,8 +30,8 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
-const VERSION = "0.11.0";
-const LOGIN = "npx --yes @agentplaybooks/cli@0.11.0 login";
+const VERSION = "0.11.1";
+const LOGIN = "npx --yes @agentplaybooks/cli@0.11.1 login";
 // The handshake era, newest first: what `initialize` may negotiate.
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 // The stateless era (no initialize, no session; version and capabilities in every

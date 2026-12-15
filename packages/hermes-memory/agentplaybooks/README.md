@@ -102,7 +102,7 @@ request (`GET /api/playbooks/:guid/memory?private_check=1&limit=1`) before each
 write and on first explicit read. Initialization is offline. Older servers that return an ordinary memory list retain
 the anonymous metadata check: its expected 404 conceals a private playbook and is
 not a failed memory read. The client identifies its requests with
-`AgentPlaybooks-Hermes-Memory/0.4.0` rather than Python's generic user agent.
+`AgentPlaybooks-Hermes-Memory/0.4.1` rather than Python's generic user agent.
 Keep this playbook private: changing its visibility later
 publishes existing contents according to the service's access model. Visibility
 checks and writes are separate requests, not a transaction locking visibility.

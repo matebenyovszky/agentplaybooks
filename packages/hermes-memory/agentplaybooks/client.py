@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .token_source import TokenUnavailable
 
-USER_AGENT = "AgentPlaybooks-Hermes-Memory/0.4.0"
+USER_AGENT = "AgentPlaybooks-Hermes-Memory/0.4.1"
 
 
 class MemoryAPIError(RuntimeError):
