@@ -66,3 +66,53 @@ test("Hermes uses credential references and stdio, without a keepalive setting",
   assert.equal(config.env.AGENTPLAYBOOKS_API_KEY, "${AGENTPLAYBOOKS_API_KEY}");
   assert.equal(config.url, undefined); assert.equal(config.keepalive_interval, undefined);
 });
+
+const modernRequest = (method, params = {}, id = 1) => ({
+  jsonrpc: "2.0", id, method,
+  params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } },
+});
+
+test("modern requests mirror version, method and name headers and carry no session", async () => {
+  const seen = [];
+  const relay = createMcpRelay({ url, env, fetchImpl: async (_url, options) => {
+    const body = JSON.parse(options.body); seen.push(options.headers);
+    if (body.method === "initialize") return Response.json({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-11-25" } }, { headers: { "mcp-session-id": "legacy" } });
+    return Response.json({ jsonrpc: "2.0", id: body.id, result: { resultType: "complete" } }, { headers: { "mcp-session-id": "ignored" } });
+  } });
+  await relay(request("initialize"));
+  await relay(modernRequest("server/discover", {}, 2));
+  await relay(modernRequest("tools/call", { name: "Hello, 世界", arguments: {} }, 3));
+  const [, discover, call] = seen;
+  assert.equal(discover["MCP-Protocol-Version"], "2026-07-28");
+  assert.equal(discover["Mcp-Method"], "server/discover");
+  assert.equal(discover["Mcp-Session-Id"], undefined);
+  assert.equal(discover["Mcp-Name"], undefined);
+  assert.equal(call["Mcp-Method"], "tools/call");
+  assert.equal(call["Mcp-Name"], `=?base64?${Buffer.from("Hello, 世界", "utf8").toString("base64")}?=`);
+  assert.equal(call["Mcp-Session-Id"], undefined);
+});
+
+test("modern refusals reach the client with their code; anything else stays generic", async () => {
+  const unsupported = createMcpRelay({ url, env, fetchImpl: async (_url, options) => Response.json({
+    jsonrpc: "2.0", id: JSON.parse(options.body).id,
+    error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2026-07-28", "2025-11-25", "test-secret"], requested: "2099-01-01" } },
+  }, { status: 400 }) });
+  const refused = await unsupported(modernRequest("tools/list"));
+  assert.deepEqual(refused.error, { code: -32022, message: "Unsupported protocol version", data: { supported: ["2026-07-28", "2025-11-25"] } });
+
+  const notFound = createMcpRelay({ url, env, fetchImpl: async () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: "Method not found: ping" } }, { status: 404 }) });
+  assert.equal((await notFound(modernRequest("logging/setLevel"))).error.code, -32601);
+
+  const leaky = createMcpRelay({ url, env, fetchImpl: async () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32000, message: "test-secret" } }, { status: 400 }) });
+  const generic = await leaky(modernRequest("tools/list"));
+  assert.match(generic.error.message, /HTTP 400/);
+  assert.ok(!JSON.stringify(generic).includes("test-secret"));
+
+  const legacy = createMcpRelay({ url, env, fetchImpl: async () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "detail" } }, { status: 400 }) });
+  assert.match((await legacy(request("tools/list"))).error.message, /HTTP 400/);
+});
+
+test("modern ping is answered locally as removed", async () => {
+  const relay = createMcpRelay({ url, env, fetchImpl: async () => { throw new Error("unexpected HTTP"); } });
+  assert.equal((await relay(modernRequest("ping"))).error.code, -32601);
+});

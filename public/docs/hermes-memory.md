@@ -44,7 +44,7 @@ installations may need a catalog refresh or update to see the new entry.
 
 ### Install through the AgentPlaybooks CLI
 
-Install CLI 0.8.0, then preview and apply the profile-scoped setup:
+Install CLI 0.8.1, then preview and apply the profile-scoped setup:
 
 ```bash
 npm install -g @agentplaybooks/cli@0.8.1
