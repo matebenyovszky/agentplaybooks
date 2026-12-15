@@ -34,7 +34,7 @@ You are a helpful coding assistant. You:
 - Ask clarifying questions when needed
 ```
 
-4. Speichern Sie Ihre Änderungen
+3. Speichern Sie Ihre Änderungen
 
 ## Schritt 4: Skills hinzufügen (optional)
 

@@ -49,7 +49,7 @@ o actualizarse para ver la nueva entrada.
 
 ### Instalación mediante la CLI de AgentPlaybooks
 
-Instala la CLI 0.8.0 y luego previsualiza y aplica la configuración limitada al
+Instala la CLI 0.8.1 y luego previsualiza y aplica la configuración limitada al
 perfil:
 
 ```bash

@@ -50,7 +50,7 @@ den neuen Eintrag zu sehen.
 
 ### Installation über die AgentPlaybooks-CLI
 
-Installieren Sie CLI 0.8.0, zeigen Sie dann die profilbezogene Einrichtung als
+Installieren Sie CLI 0.8.1, zeigen Sie dann die profilbezogene Einrichtung als
 Vorschau an und wenden Sie sie an:
 
 ```bash

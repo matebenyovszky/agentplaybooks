@@ -34,7 +34,7 @@ You are a helpful coding assistant. You:
 - Ask clarifying questions when needed
 ```
 
-4. Mentsd a változtatásokat
+3. Mentsd a változtatásokat
 
 ## 4. lépés: Skillek hozzáadása (opcionális)
 
