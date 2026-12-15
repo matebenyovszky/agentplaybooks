@@ -132,7 +132,7 @@ with requests.post(
         sys.stdout.buffer.flush()
 ```
 
-Choose the endpoint, model and payload for your provider (for example xAI or MiniMax). Restrict the vault secret's `allowed_hosts` to that provider. Closing the response cancels the upstream stream. For browser usage and the full response contract, see [Streaming without MCP](./api-reference.md#streaming-without-mcp).
+Choose the endpoint, model and payload for your provider (for example xAI or MiniMax). Restrict the vault secret's `allowed_hosts` to that provider. Closing the response cancels the upstream stream. For browser usage and the full response contract, see [Streaming without MCP](./api-reference.md#streaming-rest-openapi-without-mcp).
 
 ### Via MCP (`use_secret` tool)
 
