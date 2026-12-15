@@ -30,8 +30,13 @@ def load_config(home=None):
     return config
 
 
-def token_source(config):
-    """The Entra SSO helper from config.json, else from AGENTPLAYBOOKS_TOKEN_COMMAND."""
+def sso_token_source(config):
+    """The Entra SSO helper from config.json, else from AGENTPLAYBOOKS_TOKEN_COMMAND.
+
+    Not named `token_source`: that is this package's submodule, and importing
+    `agentplaybooks.token_source` again rebinds the package attribute to the
+    module, which made initialize call a module.
+    """
     argv = config.get("token_command") or parse_token_command(get_secret(TOKEN_COMMAND_ENV, ""))
     return CommandTokenSource(argv) if argv else None
 
@@ -81,7 +86,7 @@ class AgentPlaybooksMemoryProvider(MemoryProvider):
         try:
             config = load_config()
             validate_guid(config["playbook_guid"])
-            return bool(get_secret(KEY_ENV, "")) or token_source(config) is not None
+            return bool(get_secret(KEY_ENV, "")) or sso_token_source(config) is not None
         except ValueError:
             return False
 
@@ -120,7 +125,7 @@ class AgentPlaybooksMemoryProvider(MemoryProvider):
         insecure = config["allow_insecure_http"]
         # One sign-in serves the personal, team and shared playbooks alike: the
         # user's own access decides. A configured key still wins per playbook.
-        sso = token_source(config)
+        sso = sso_token_source(config)
         self.client = Client(config["base_url"], config["playbook_guid"], get_secret(KEY_ENV, ""), insecure, sso)
         # Initialization must stay offline. Privacy is checked on first use and
         # before writes, so an installed but unused provider makes no requests.

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        hermes: ["v0.22.4", "v0.22.5", "main"]
+        hermes: ["v0.22.4", "v0.22.5", "v1.0.4", "main"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

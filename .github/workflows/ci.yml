@@ -29,6 +29,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run release:check
+      # Claude's own validator, pinned, with the plugin directory's submission
+      # rules: unknown fields, missing icon or privacy/terms links fail here
+      # rather than at directory review. Raise the pin when Claude Code ships
+      # new plugin rules.
+      - name: Validate Claude plugins and marketplace
+        run: |
+          claude() { npx --yes --package=@anthropic-ai/claude-code@2.1.334 -- claude "$@"; }
+          claude plugin validate --strict --profile directory plugins/agentplaybooks
+          claude plugin validate --strict --profile directory packages/cli
+          claude plugin validate --strict .claude-plugin/marketplace.json
       - run: npm run prebuild
       - run: npm run lint
       - run: npm run test:all

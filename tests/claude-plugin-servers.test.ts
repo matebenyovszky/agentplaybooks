@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const script = path.resolve(__dirname, "../plugins/agentplaybooks/server/servers.mjs");
 
-type Call = { method: string; tool?: string; args?: Record<string, unknown>; session?: string };
+type Call = { method: string; tool?: string; args?: Record<string, unknown>; session?: string; meta?: Record<string, unknown>; headers?: Record<string, string | undefined> };
 
 interface FakeServer {
   url: string;
@@ -32,7 +32,7 @@ interface FakeServer {
  * session id on initialize and refuses later requests without it — the two
  * transport shapes a Streamable HTTP server may use.
  */
-async function fakeServer(name: string, key: string, options: { sse?: boolean; session?: string; redirect?: string } = {}): Promise<FakeServer> {
+async function fakeServer(name: string, key: string, options: { sse?: boolean; session?: string; redirect?: string; modern?: boolean } = {}): Promise<FakeServer> {
   const calls: Call[] = [];
   const playbooks = [{ id: `uuid-${name}`, guid: `guid-${name}`, name: `Playbook on ${name}` }];
   const server = http.createServer((request, response) => {
@@ -49,7 +49,24 @@ async function fakeServer(name: string, key: string, options: { sse?: boolean; s
       }
       const message = JSON.parse(body);
       const session = request.headers["mcp-session-id"] as string | undefined;
-      calls.push({ method: message.method, tool: message.params?.name, args: message.params?.arguments, session });
+      calls.push({
+        method: message.method, tool: message.params?.name, args: message.params?.arguments, session, meta: message.params?._meta,
+        headers: { version: request.headers["mcp-protocol-version"] as string | undefined, method: request.headers["mcp-method"] as string | undefined, name: request.headers["mcp-name"] as string | undefined },
+      });
+      const modernRequest = typeof message.params?._meta?.["io.modelcontextprotocol/protocolVersion"] === "string";
+      if (options.modern) {
+        // Stateless only: no handshake, and the headers must mirror the body.
+        if (!modernRequest || request.headers["mcp-method"] !== message.method || request.headers["mcp-protocol-version"] !== "2026-07-28") {
+          response.writeHead(400, { "content-type": "application/json" })
+            .end(JSON.stringify({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32020, message: "header mismatch" } }));
+          return;
+        }
+      } else if (message.method === "server/discover" || modernRequest) {
+        // A legacy server knows neither the method nor the envelope.
+        response.writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } }));
+        return;
+      }
       if (options.session && message.method !== "initialize" && session !== options.session) {
         response.writeHead(400).end();
         return;
@@ -59,7 +76,9 @@ async function fakeServer(name: string, key: string, options: { sse?: boolean; s
         return;
       }
       let result: unknown;
-      if (message.method === "initialize") {
+      if (message.method === "server/discover") {
+        result = { resultType: "complete", supportedVersions: ["2026-07-28", "2025-11-25"], capabilities: { tools: {} }, ttlMs: 0, cacheScope: "private" };
+      } else if (message.method === "initialize") {
         result = { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name, version: "1" } };
       } else if (message.method === "tools/list") {
         result = {
@@ -268,6 +287,14 @@ describe("Claude plugin: agentplaybooks-servers", () => {
     expect(result.content[0].text).not.toContain("apb_live_wrong");
   });
 
+  it("refuses a malformed stored key without quoting it", async () => {
+    const { client } = await start({ [own.url]: { apiKey: "apb_live_SECRET\u0000tail" } });
+    const result = await client.callTool("get_playbook", { playbook_id: "guid-own" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("not a valid API key");
+    expect(result.content[0].text).not.toContain("SECRET");
+  });
+
   it("stops using a key as soon as it is logged out", async () => {
     const { client, home } = await start(both());
     expect((await client.callTool("get_playbook", { playbook_id: "guid-own" })).isError).toBeUndefined();
@@ -304,5 +331,79 @@ describe("Claude plugin: agentplaybooks-servers", () => {
     const { client, instructions } = await start({});
     expect(instructions).toContain("login --url=<server>");
     expect(await client.tools()).toEqual([]);
+  });
+});
+
+describe("Claude plugin: agentplaybooks-servers in the 2026-07-28 era", () => {
+  let current: FakeServer;
+  let older: FakeServer;
+  const homes: string[] = [];
+  const clients: Client[] = [];
+  const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+
+  beforeAll(async () => {
+    current = await fakeServer("current", "apb_live_current", { modern: true });
+    older = await fakeServer("older", "apb_live_older", { session: "session-older" });
+  });
+  afterAll(async () => {
+    await current.close();
+    await older.close();
+  });
+  afterEach(() => {
+    for (const client of clients.splice(0)) client.close();
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+    current.calls.length = 0;
+    older.calls.length = 0;
+  });
+
+  function startWithout(remotes: Record<string, { apiKey: string }>) {
+    const home = mkdtempSync(path.join(os.tmpdir(), "apb-servers-modern-"));
+    homes.push(home);
+    mkdirSync(path.join(home, ".agentplaybooks"), { recursive: true });
+    writeFileSync(path.join(home, ".agentplaybooks", "credentials.json"), JSON.stringify({ version: 1, remotes }));
+    const client = new Client(home);
+    clients.push(client);
+    return client;
+  }
+
+  it("answers server/discover without a handshake, with versions and caching hints", async () => {
+    const client = startWithout({ [current.url]: { apiKey: current.key } });
+    const reply = await client.request("server/discover", { _meta: META });
+    const result = reply.result as unknown as Record<string, unknown>;
+    expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", capabilities: { tools: {} } });
+    expect(result.supportedVersions).toEqual(expect.arrayContaining(["2026-07-28", "2025-11-25"]));
+    expect(String(result.instructions)).toContain(current.label);
+  });
+
+  it("refuses an incomplete or unknown envelope the way the revision defines", async () => {
+    const client = startWithout({ [current.url]: { apiKey: current.key } });
+    const missing = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } });
+    expect(missing.error?.code).toBe(-32602);
+    const unknown = await client.request("tools/list", { _meta: { ...META, "io.modelcontextprotocol/protocolVersion": "2099-01-01" } });
+    expect(unknown.error?.code).toBe(-32022);
+    const ping = await client.request("ping", { _meta: META });
+    expect(ping.error?.code).toBe(-32601);
+  });
+
+  it("speaks the stateless era to a current server and the handshake to an older one", async () => {
+    const client = startWithout({ [current.url]: { apiKey: current.key }, [older.url]: { apiKey: older.key } });
+    const listed = await client.request("tools/call", { name: "list_playbooks", arguments: {}, _meta: META });
+    const result = listed.result as unknown as ToolResult & { resultType?: string };
+    expect(result.resultType).toBe("complete");
+    expect(result.structuredContent?.playbooks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ guid: "guid-current", server: current.label }),
+      expect.objectContaining({ guid: "guid-older", server: older.label }),
+    ]));
+
+    expect(current.calls.some((call) => call.method === "initialize")).toBe(false);
+    const call = current.calls.find((entry) => entry.tool === "list_playbooks");
+    expect(call?.headers).toEqual({ version: "2026-07-28", method: "tools/call", name: "list_playbooks" });
+    expect(call?.session).toBeUndefined();
+
+    expect(older.calls.map((entry) => entry.method)).toContain("initialize");
+    const legacy = older.calls.find((entry) => entry.tool === "list_playbooks");
+    expect(legacy?.session).toBe("session-older");
+    // The caller's own envelope is not forwarded to a server that would misread it.
+    expect(legacy?.meta).toBeUndefined();
   });
 });
