@@ -346,7 +346,7 @@ describe("management MCP endpoint in the 2026-07-28 era", () => {
     const listed = await (await POST(modern(3, "tools/list"))).json();
     expect(listed.result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
 
-    for (const method of ["ping", "logging/setLevel"]) {
+    for (const method of ["ping", "logging/setLevel", "initialize"]) {
       const response = await POST(modern(4, method));
       expect(response.status).toBe(404);
       expect((await response.json()).error.code).toBe(-32601);

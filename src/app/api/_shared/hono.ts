@@ -65,7 +65,15 @@ export function resolveAllowedOrigins(
  */
 export function isAllowedOrigin(origin: string, allowedOrigins = resolveAllowedOrigins()): boolean {
   if (allowedOrigins.includes(origin)) return true;
-  return process.env.NODE_ENV === "development" && origin.startsWith("http://localhost");
+  if (process.env.NODE_ENV !== "development") return false;
+  // The hostname, not a prefix: "http://localhost.attacker.example" is a
+  // rebinding page, which is exactly what the MCP Origin check exists to stop.
+  try {
+    const url = new URL(origin);
+    return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 export function createApiApp(basePath?: string) {

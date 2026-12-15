@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/mcp/[guid]/route";
 import { getSupabase, getServiceSupabase } from "@/app/api/_shared/supabase";
-import { finishModernPayload } from "@/app/api/_shared/mcp-modern";
+import { finishModernPayload, finishModernResponse, markModernExchange } from "@/app/api/_shared/mcp-modern";
 import { mcpOriginRefusal } from "@/app/api/_shared/mcp-protocol";
+import { isAllowedOrigin } from "@/app/api/_shared/hono";
 
 /**
  * What 2026-07-28 asks of a server beyond the request envelope: the fields a
@@ -114,6 +115,46 @@ describe("2026-07-28 results on the playbook endpoint", () => {
     expect(response.status).toBe(400);
     expect((await response.json()).error.code).toBe(-32602);
   });
+
+  it("treats a modern-shaped initialize as an unknown method, since the revision has no handshake", async () => {
+    const response = await POST(modernRequest("initialize", { protocolVersion: VERSION, capabilities: {} }));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.code).toBe(-32601);
+  });
+});
+
+describe("finishing a large modern response", () => {
+  const exchange = (method: string) => {
+    const request = new Request("http://localhost/api/mcp/x", { method: "POST" });
+    markModernExchange(request, method);
+    return request;
+  };
+  const big = "x".repeat(1100 * 1024);
+
+  it("splices the fields in without parsing the body", async () => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: big }] } });
+    const response = await finishModernResponse(exchange("tools/call"),
+      new Response(body, { headers: { "Content-Type": "application/json", "Content-Length": String(body.length) } }));
+    expect(response.headers.get("Content-Length")).toBeNull();
+    const parsed = await response.json();
+    expect(parsed.result.resultType).toBe("complete");
+    expect(parsed.result.ttlMs).toBeUndefined();
+    expect(parsed.result.content[0].text).toHaveLength(big.length);
+  });
+
+  it("adds caching hints to a large cacheable result and keeps a handler's own values", async () => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { cacheScope: "public", contents: [{ uri: "u", text: big }] } });
+    const parsed = await (await finishModernResponse(exchange("resources/read"),
+      new Response(body, { headers: { "Content-Type": "application/json" } }))).json();
+    expect(parsed.result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "public" });
+  });
+
+  it("leaves a large error untouched", async () => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32603, message: "x", data: { result: { text: big } } } });
+    const response = await finishModernResponse(exchange("tools/call"),
+      new Response(body, { headers: { "Content-Type": "application/json" } }));
+    expect(await response.text()).toBe(body);
+  });
 });
 
 describe("finishing a modern payload", () => {
@@ -156,6 +197,19 @@ describe("Origin validation on MCP endpoints", () => {
   it("accepts our own origin and the configured browser origins", () => {
     expect(mcpOriginRefusal(post("https://agentplaybooks.ai"))).toBeNull();
     expect(mcpOriginRefusal(post("https://apbks.com"))).toBeNull();
+  });
+
+  it("accepts only real loopback hosts in development, not lookalike names", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    try {
+      expect(isAllowedOrigin("http://localhost:3000", [])).toBe(true);
+      expect(isAllowedOrigin("http://127.0.0.1:8787", [])).toBe(true);
+      expect(isAllowedOrigin("http://localhost.attacker.example", [])).toBe(false);
+      expect(isAllowedOrigin("http://localhost@attacker.example", [])).toBe(false);
+      expect(isAllowedOrigin("not a url", [])).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses a foreign page with 403 before anything is read", async () => {

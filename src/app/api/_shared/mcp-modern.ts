@@ -235,19 +235,58 @@ export function finishModernPayload(payload: unknown, exchange: ModernExchange):
   return payload;
 }
 
-export async function finishModernResponse(request: Request, response: Response): Promise<Response> {
+/** Above this, a result is finished by splicing text rather than parsing it. */
+const PARSE_LIMIT_BYTES = 1024 * 1024;
+
+/**
+ * A large result (a canvas document, a big tool output) is not parsed and
+ * re-serialised: that would hold three copies of it at once under the Worker's
+ * memory limit. The fields are spliced in right after `"result":{` instead,
+ * and only those the body does not mention at all, so a value a handler chose
+ * is never duplicated. Bodies of any other shape are left alone.
+ */
+function spliceModernFields(text: string, exchange: ModernExchange): string {
+  // An unescaped `"result":{` cannot occur inside a JSON string, and our
+  // responses put `result` right after the scalar `id`, so the first one is the
+  // top-level result — unless this is an error whose data nests one.
+  const marker = text.indexOf('"result":{');
+  if (marker < 0 || !text.startsWith('{"jsonrpc":"2.0"') || text.slice(0, marker).includes('"error"')) return text;
+  const fields: string[] = [];
+  if (!text.includes('"resultType"')) fields.push('"resultType":"complete"');
+  if (CACHEABLE_METHODS.has(exchange.method)) {
+    if (!text.includes('"ttlMs"')) fields.push('"ttlMs":0');
+    if (!text.includes('"cacheScope"')) fields.push(`"cacheScope":${JSON.stringify(exchange.cacheScope)}`);
+  }
+  if (!fields.length) return text;
+  const at = marker + '"result":{'.length;
+  const separator = text[at] === "}" ? "" : ",";
+  return text.slice(0, at) + fields.join(",") + separator + text.slice(at);
+}
+
+/**
+ * Returns the finished body, or null when the response is not one to finish.
+ * The original body is consumed either way, so the caller must use the result
+ * whenever it is not null.
+ */
+export async function finishModernBody(request: Request, response: Response): Promise<string | null> {
   const exchange = modernExchanges.get(request);
-  if (!exchange) return response;
-  if (!response.headers.get("Content-Type")?.includes("application/json")) return response;
-  const text = await response.clone().text();
-  if (!text) return response;
+  if (!exchange) return null;
+  if (!response.body || !response.headers.get("Content-Type")?.includes("application/json")) return null;
+  const text = await response.text();
+  if (!text) return text;
+  if (text.length > PARSE_LIMIT_BYTES) return spliceModernFields(text, exchange);
   let payload: unknown;
-  try { payload = JSON.parse(text); } catch { return response; }
+  try { payload = JSON.parse(text); } catch { return text; }
   const finished = finishModernPayload(payload, exchange);
-  if (finished === payload) return response;
+  return finished === payload ? text : JSON.stringify(finished);
+}
+
+export async function finishModernResponse(request: Request, response: Response): Promise<Response> {
+  const body = await finishModernBody(request, response);
+  if (body === null) return response;
   const headers = new Headers(response.headers);
   headers.delete("Content-Length");
-  return new Response(JSON.stringify(finished), { status: response.status, statusText: response.statusText, headers });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers });
 }
 
 export { LATEST_PROTOCOL_VERSION };

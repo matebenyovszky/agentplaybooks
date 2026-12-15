@@ -109,6 +109,9 @@ app.use("*", async (c, next) => {
   // Everything here is per account, so the modern envelope's cache scope stays
   // at its private default.
   c.res = await finishModernResponse(c.req.raw, c.res);
+  // Hono copies the previous response's headers onto the new one, including a
+  // length that no longer matches a rewritten body.
+  c.res.headers.delete("Content-Length");
 });
 app.use("*", async (c, next) => {
   try { await next(); }
@@ -210,6 +213,9 @@ app.post("/", async (c) => {
         id,
         error: { code: problem.code, message: problem.message, ...(problem.data ? { data: problem.data } : {}) },
       }, problem.status);
+    }
+    if (method === "initialize") {
+      return c.json({ jsonrpc: "2.0", id, error: { code: METHOD_NOT_FOUND, message: "Method not found: initialize" } }, 404);
     }
     markModernExchange(c.req.raw, method);
   }

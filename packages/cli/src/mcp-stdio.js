@@ -28,8 +28,21 @@ export function headerValue(value) {
  */
 async function modernRefusal(response, id) {
   if (![400, 403, 404].includes(response.status) || !response.headers.get("content-type")?.includes("application/json")) return null;
-  const text = await response.text();
-  if (text.length > MAX_ERROR_BYTES) return null;
+  // Read at most MAX_ERROR_BYTES: a refusal is small, and anything larger is
+  // not one we pass on, so it is never buffered whole.
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks = []; let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_ERROR_BYTES) return null;
+      chunks.push(value);
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  const text = Buffer.concat(chunks).toString("utf8");
   let body;
   try { body = JSON.parse(text); } catch { return null; }
   const error = body?.error;
