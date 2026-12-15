@@ -16,7 +16,7 @@
       "interface": {
         "displayName": "AgentPlaybooks",
         "shortDescription": "Skills, memory & tools",
-        "longDescription": "Use playbooks, skills, memory, collaborative canvas, connected MCP/OpenAPI tools, and vault-backed API calls directly in chat. Also audit, sync, and back up portable agent configuration.",
+        "longDescription": "Use playbooks, skills, memory, collaborative canvas, connected MCP/OpenAPI tools, workflows, and vault-backed API calls directly in chat through one account connection. Also audit, sync, and back up portable agent configuration across clients.",
         "developerName": "AgentPlaybooks",
         "category": "Productivity",
         "capabilities": ["Interactive", "Write"],

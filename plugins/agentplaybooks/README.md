@@ -29,6 +29,14 @@ Hermes is available here, and what Claude learns is available there.
 
 ## Getting started
 
+In Claude Code, install it in one step (Claude Code 2.1.275 or later):
+
+```text
+/plugin install agentplaybooks --marketplace matebenyovszky/agentplaybooks
+```
+
+In claude.ai or the desktop app, add it from **Customize → Plugins**.
+
 1. Install the plugin, open it, and go to its **Connectors** tab.
 2. Add the **agentplaybooks-account** connector if it shows *Not added*, then
    select **Connect** and sign in to agentplaybooks.ai. Create an account

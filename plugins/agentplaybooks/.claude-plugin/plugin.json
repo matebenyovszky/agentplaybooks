@@ -10,6 +10,11 @@
   "homepage": "https://agentplaybooks.ai/docs/claude",
   "repository": "https://github.com/matebenyovszky/agentplaybooks",
   "license": "MIT",
+  "icon": "./assets/icon.svg",
+  "documentationUrl": "https://agentplaybooks.ai/docs/claude",
+  "supportUrl": "https://github.com/matebenyovszky/agentplaybooks/issues",
+  "privacyPolicyUrl": "https://agentplaybooks.ai/privacy",
+  "termsOfServiceUrl": "https://agentplaybooks.ai/terms",
   "keywords": ["playbooks", "skills", "memory", "persona", "portability", "secrets"],
   "mcpServers": {
     "agentplaybooks-account": {

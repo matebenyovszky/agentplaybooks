@@ -9,6 +9,11 @@
   "homepage": "https://agentplaybooks.ai",
   "repository": "https://github.com/matebenyovszky/agentplaybooks",
   "license": "MIT",
+  "icon": "./assets/icon.svg",
+  "documentationUrl": "https://agentplaybooks.ai/docs/cli",
+  "supportUrl": "https://github.com/matebenyovszky/agentplaybooks/issues",
+  "privacyPolicyUrl": "https://agentplaybooks.ai/privacy",
+  "termsOfServiceUrl": "https://agentplaybooks.ai/terms",
   "keywords": ["playbooks", "skills", "mcp", "audit", "sync", "portability"],
   "mcpServers": {
     "agentplaybooks-account": {
