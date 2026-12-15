@@ -33,7 +33,7 @@ A bundle playbook `config` mezőjében kell megadni. Minden kulcsa opcionális.
   "hermes": {
     "managed": {
       "providers": {
-        "local": { "name": "Helyi Ollama", "base_url": "http://llm.intranet:11434/v1",
+        "local": { "name": "Local Ollama", "base_url": "http://llm.intranet:11434/v1",
                    "api_key": "no-auth", "models": ["qwen3.8:27b"], "discover_models": false }
       },
       "mcp_servers": { "sql": { "url": "http://sql-mcp.intranet:8006/mcp", "timeout": 120 } }
@@ -41,7 +41,7 @@ A bundle playbook `config` mezőjében kell megadni. Minden kulcsa opcionális.
     "defaults": { "model": { "default": "qwen3.8:27b", "provider": "local" } },
     "env": { "MSGRAPH_CLIENT_ID": "00000000-0000-0000-0000-000000000000" },
     "bots": ["<bot-playbook-guid>"],
-    "shared_memory": ["<kozos-tudas-guid>"]
+    "shared_memory": ["<shared-knowledge-guid>"]
   }
 }
 ```
@@ -65,14 +65,14 @@ A `config.hermes.version` is megadható.
 ```bash
 apb hermes sync <bundle-guid> --url=https://agents.example.org \
   --managed-dir="%LOCALAPPDATA%\example\hermes-managed" \
-  --memory=<szemelyes-memoria-guid> --apply
+  --memory=<personal-memory-guid> --apply
 ```
 
 `--apply` nélkül a parancs csak a tervét mutatja meg. Vele a következők történnek:
 
 1. A managed könyvtárba írja a `config.yaml`-t és a `.env`-et. A bundle
    skilljei a `skills/` alá kerülnek, amely `skills.external_dirs`-ként rögzített.
-2. Minden botot profil-disztribúcióként ír a `bots/<név>/` alá. A Hermes
+2. Minden botot profil-disztribúcióként ír a `bots/<name>/` alá. A Hermes
    `hermes profile install`-lal telepíti, vagy ha már létezik, `hermes profile update`-tel
    frissíti. Egy azonos nevű, de nem disztribúcióból telepített profilhoz nem nyúl.
 3. A `defaults` értékeit, és a bot saját MCP-szervereit, beírja minden profil

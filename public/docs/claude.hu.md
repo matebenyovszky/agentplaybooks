@@ -135,7 +135,7 @@ egyéni connectort; mindkettő működik Claude Desktopban.
 
 Egy saját üzemeltetésű AgentPlaybooks szerver ugyanígy működik, ha a Supabase
 Auth-jában be van kapcsolva az OAuth-szerver: add hozzá egyéni connectorként a
-`https://<szervered>/api/mcp/manage` vagy `.../api/mcp/<guid>` címet. A Claude az
+`https://<your-server>/api/mcp/manage` vagy `.../api/mcp/<guid>` címet. A Claude az
 Anthropic infrastruktúrájából kapcsolódik, nem a gépedről, tehát a szervernek
 onnan elérhetőnek kell lennie — privát hálózatban lévő szerverhez a Claude
 [MCP tunneljei](https://claude.com/docs/connectors/mcp-tunnels/overview) a
@@ -147,7 +147,7 @@ szervert kiszolgál, amelyhez a CLI-vel felhasználói API-kulcsot tároltál �
 OAuth-szerver nem kell hozzá, és annyi szerver lehet, ahányra bejelentkezel:
 
 ```bash
-npx --yes @agentplaybooks/cli@0.9.0 login --url=https://<szervered>
+npx --yes @agentplaybooks/cli@0.9.0 login --url=https://<your-server>
 ```
 
 A CLI a kulcsot az `AGENTPLAYBOOKS_API_KEY`-ből veszi, vagy úgy kéri be, hogy
@@ -158,7 +158,7 @@ esetén a `list_playbooks` minden playbooknál megadja a szerverét, a
 `playbook_id`-t megnevező hívás ahhoz a szerverhez megy, amelyiken az a
 playbook van, a `create_playbook` pedig megkérdezi, melyik szerverre. Minden
 kulcs csak ahhoz a szerverhez megy, amelyhez tároltad, HTTPS-en (vagy HTTP-n a
-saját gépedre), és a `logout --url=<szervered>` vissza is veszi. Ha a szerver
+saját gépedre), és a `logout --url=<your-server>` vissza is veszi. Ha a szerver
 tanúsítványát olyan CA állította ki, amely nincs az operációs rendszer tárában,
 a CA fájlját a `~/.claude/settings.json` `env` blokkjában add meg
 `NODE_EXTRA_CA_CERTS`-ként, és abban a terminálban is, ahol a `login`-t
