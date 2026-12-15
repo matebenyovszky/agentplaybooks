@@ -314,6 +314,23 @@ class ProviderTests(unittest.TestCase):
         self.assertFalse(self.service.calls)
         self.assertEqual(collected[0].name, "agentplaybooks-memory")
 
+    def test_reimporting_the_token_source_module_keeps_initialize_working(self):
+        # The package has a `token_source` submodule. A function of that name in
+        # the package was replaced by the module whenever something imported
+        # `agentplaybooks.token_source` afresh (Hermes loading the plugin for
+        # another profile), and initialize then failed with "'module' object is not callable".
+        import importlib
+        original = sys.modules.pop("agentplaybooks.token_source")
+        try:
+            # A fresh load of the submodule sets it as the package attribute.
+            importlib.import_module("agentplaybooks.token_source")
+            p = self.provider()
+        finally:
+            sys.modules["agentplaybooks.token_source"] = original
+            sys.modules["agentplaybooks"].token_source = original
+        self.assertEqual(p.client.guid, A)
+        self.assertTrue(p.is_available())
+
     def test_default_explicit_mode_and_initialization_make_no_requests(self):
         config = json.loads((self.home / CONFIG_FILE).read_text())
         config.pop("recall_mode")

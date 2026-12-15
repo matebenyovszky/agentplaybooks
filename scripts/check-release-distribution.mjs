@@ -65,6 +65,14 @@ check(cli.files.includes("plugin.json") && cli.files.includes("mcp.json") && cli
 const webIcon = (await read("public/icon.svg")).replace(/\r\n/g, "\n");
 const pluginIcon = (await read("packages/cli/assets/icon.svg")).replace(/\r\n/g, "\n");
 check(webIcon === pluginIcon, "Plugin logo differs from the website logo.");
+const claudePluginIcon = (await read("plugins/agentplaybooks/assets/icon.svg")).replace(/\r\n/g, "\n");
+check(webIcon === claudePluginIcon, "Claude plugin icon differs from the website logo.");
+const claudePlugin = await json("plugins/agentplaybooks/.claude-plugin/plugin.json");
+for (const [name, manifest] of [["Claude plugin", claudePlugin], ["CLI Claude plugin", variants[1]]]) {
+  check(manifest.icon === "./assets/icon.svg", `${name} must declare its icon for the plugin directory.`);
+  check(manifest.privacyPolicyUrl === "https://agentplaybooks.ai/privacy" && manifest.termsOfServiceUrl === "https://agentplaybooks.ai/terms",
+    `${name} must link the privacy policy and terms; the directory requires them for a remote MCP server.`);
+}
 check(portable.extensions?.["com.openai"]?.interface?.logo === "./assets/icon.svg", "Plugin logo path differs.");
 check(portable.extensions?.["com.openai"]?.interface?.composerIcon === "./assets/icon.svg", "Plugin composer icon path differs.");
 check(variants[0].interface?.logo === "./assets/icon.svg", "Codex compatibility logo path differs.");
@@ -76,6 +84,10 @@ for (const [name, metadata] of [
   check(typeof metadata?.shortDescription === "string" && metadata.shortDescription.length > 0 &&
     [...metadata.shortDescription].length <= 30, `${name} subtitle must fit the OpenAI directory's 30-character limit.`);
 }
+// A root plugin.json with extensions["com.openai"] replaces the .codex-plugin
+// overlay rather than merging with it, so the two must say the same thing.
+check(JSON.stringify(portable.extensions?.["com.openai"]?.interface) === JSON.stringify(variants[0].interface),
+  "Agent Plugins and Codex compatibility interfaces differ; the root one is what OpenAI reads.");
 check(variants[2].logo === "assets/agentplaybooks-mark.svg", "Cursor plugin logo path differs.");
 check(variants[4].plugins?.[0]?.logo === "packages/cli/assets/agentplaybooks-mark.svg", "Cursor marketplace logo path differs.");
 // The Claude directory plugin (plugins/agentplaybooks) is a separate, lean
@@ -139,11 +151,15 @@ for (const file of [
 for (const file of ["packages/cli/src/hermes-memory.js", "packages/cli/scripts/build.mjs"]) {
   check((await read(file)).includes('"recall.py"'), `${file} must include the memory recall module.`);
 }
+// Raise HERMES_STABLE with each Hermes release we verify; the minimum moves only
+// when a plugin starts to need a newer host contract (requires_hermes above).
+const HERMES_MINIMUM = "v0.22.4";
+const HERMES_STABLE = "v1.0.4";
 for (const name of ["hermes-memory", "hermes-tools"]) {
   const workflow = await read(`.github/workflows/${name}.yml`);
   check(workflow.includes(`.github/workflows/${name}.yml`), `${name} workflow must trigger on its own changes.`);
   const hermesRefs = parse(workflow).jobs.compatibility.strategy.matrix.hermes;
-  check(["v0.22.4", "v0.22.5", "main"].every(ref => hermesRefs.includes(ref)), `${name} workflow must check the minimum supported version, current stable and upstream main.`);
+  check([HERMES_MINIMUM, HERMES_STABLE, "main"].every(ref => hermesRefs.includes(ref)), `${name} workflow must check the minimum supported version (${HERMES_MINIMUM}), current stable (${HERMES_STABLE}) and upstream main.`);
 }
 
 const skillNames = await readdir(resolve(root, "packages/cli/skills"));

@@ -37,7 +37,7 @@ async function request(method: string, params: Record<string, unknown> = {}) {
     },
     body: JSON.stringify({
       jsonrpc: "2.0", id: 1, method,
-      params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
+      params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } },
     }),
   }));
   return response.json();

@@ -13,7 +13,7 @@ const VERSION = "2026-07-28";
 const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 
 function modernParams(extra: Record<string, unknown> = {}, version = VERSION) {
-  return { ...extra, _meta: { [META_VERSION]: version } };
+  return { ...extra, _meta: { [META_VERSION]: version, "io.modelcontextprotocol/clientCapabilities": {} } };
 }
 
 function post(headers: Record<string, string>) {

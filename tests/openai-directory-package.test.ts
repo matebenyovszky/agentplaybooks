@@ -14,7 +14,11 @@ describe('hosted OpenAI directory package', () => {
     expect(mcp.mcpServers['agentplaybooks-account'].url).toBe('https://agentplaybooks.ai/api/mcp/manage?toolset=directory');
     expect(mcp.mcpServers['agentplaybooks-account'].headers).toBeUndefined();
     expect(mcp.mcpServers['agentplaybooks-account'].extensions['com.openai'].auth).toEqual({
-      type: 'oauth', client: { mode: 'dcr' }, defaultScopes: ['openid', 'email', 'profile', 'offline_access'],
+      type: 'oauth', client: { mode: 'dcr' },
+      authorizationUrl: 'https://zcphxfospbvqplonkvco.supabase.co/auth/v1/oauth/authorize',
+      tokenUrl: 'https://zcphxfospbvqplonkvco.supabase.co/auth/v1/oauth/token',
+      registrationUrl: 'https://zcphxfospbvqplonkvco.supabase.co/auth/v1/oauth/clients/register',
+      defaultScopes: ['openid', 'email', 'profile', 'offline_access'],
     });
     const plugin = JSON.parse(files.get('plugin.json')!.toString());
     expect(plugin.name).toBe('agentplaybooks-hosted');

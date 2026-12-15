@@ -22,9 +22,18 @@ import { captureOperationResult } from "@/app/api/_shared/operation-result";
 import {
   LATEST_PROTOCOL_VERSION,
   isNotification,
+  mcpOriginRefusal,
   negotiateProtocolVersion,
   requestsEventStream,
 } from "@/app/api/_shared/mcp-protocol";
+import {
+  METHOD_NOT_FOUND,
+  discoverResult,
+  finishModernResponse,
+  isModernRequest,
+  markModernExchange,
+  validateModernEnvelope,
+} from "@/app/api/_shared/mcp-modern";
 import {
   checkPlaybookOwnership,
   checkPlaybookWriteAccess,
@@ -94,9 +103,28 @@ const finder = MCP_TOOLS.find(tool => tool.name === "find_tools")!;
 
 const app = createApiApp("/api/mcp/manage");
 app.use("*", async (c, next) => {
+  const refusal = mcpOriginRefusal(c.req.raw);
+  if (refusal) return refusal;
+  await next();
+  // Everything here is per account, so the modern envelope's cache scope stays
+  // at its private default.
+  c.res = await finishModernResponse(c.req.raw, c.res);
+  // Hono copies the previous response's headers onto the new one, including a
+  // length that no longer matches a rewritten body.
+  c.res.headers.delete("Content-Length");
+});
+app.use("*", async (c, next) => {
   try { await next(); }
   finally { await finishMcpToolUsage(c.req.raw, c.res.status); }
 });
+
+const MANAGEMENT_SERVER_INFO = { name: "agentplaybooks-management", version: "0.4.0" };
+
+function managementInstructions(viewName: string): string {
+  return viewName === "directory"
+    ? "Manage the authenticated user's playbooks, instructions, skills, memory, canvas and workflow runs using the individually listed tools. Playbook operations require playbook_id. Use update_persona to edit and reset_persona to reset. This directory profile does not expose connected-service dispatchers, secret handling or dynamic tool discovery. Account and playbook permissions apply to every operation."
+    : "Manage the authenticated user's portable agents. The default core list is compact; use find_tools without playbook_id to discover more operations. Use find_tools(include_schemas=false) for short discovery and include_schemas=true for selected details or public /api/tools/{name}. For operations absent from the host catalog, use authenticated POST /api/control/{name} if HTTP execution is available. Full catalogs are an opt-in fallback; pinned domain views remain enforced. Playbook operations require playbook_id. Use update_persona to edit, reset_persona to reset. Use get_connection_info after a failure to inspect permissions and catalog visibility. Discovery does not register host functions. Use list_secrets for reveal policy and use_secret or use_secret_write for server-side credential injection. reveal_secret requires per-secret opt-in even for owner OAuth.";
+}
 
 // GET /api/mcp/manage - Return MCP server manifest
 app.get("/", async (c) => {
@@ -172,24 +200,49 @@ app.post("/", async (c) => {
   // Cancellation/progress notifications from newer clients must not receive a
   // JSON-RPC error response, or execute a tool accidentally without a call id.
   if (isNotification(method, id)) return c.body(null, 202);
+  // Dual-era, like the playbook endpoint: modern per-request metadata selects
+  // the 2026-07-28 envelope, `initialize` the handshake. Authentication stays
+  // first on both — this endpoint is an OAuth protected resource, so a 401 on
+  // discovery is the correct way to start the flow here.
+  const modern = isModernRequest(method, params);
+  if (modern) {
+    const problem = validateModernEnvelope(c.req.raw, body);
+    if (problem) {
+      return c.json({
+        jsonrpc: "2.0",
+        id,
+        error: { code: problem.code, message: problem.message, ...(problem.data ? { data: problem.data } : {}) },
+      }, problem.status);
+    }
+    if (method === "initialize") {
+      return c.json({ jsonrpc: "2.0", id, error: { code: METHOD_NOT_FOUND, message: "Method not found: initialize" } }, 404);
+    }
+    markModernExchange(c.req.raw, method);
+  }
   const view = managementToolset(MCP_TOOLS, c.req.query("toolset") ?? c.req.header("X-AgentPlaybooks-Toolset"));
   if ("error" in view) return c.json({ jsonrpc: "2.0", id, error: { code: -32602, message: view.error } }, 400);
   if (method === "tools/call") {
     startMcpToolUsage(c.req.raw, MCP_TOOLS.some(tool => tool.name === params?.name) ? params.name : "connected_tool", "management");
     noteMcpUsageActor(c.req.raw, { kind: "account", id: actor.user_id, accountId: actor.user_id });
   }
-  // The `MCP-Protocol-Version` header is a modern-era mechanism and is not
-  // validated here. This endpoint speaks the initialize-based revisions, and a
-  // dual-era client finds that out by sending a modern request and falling back
-  // when the answer is not a recognized modern error. Rejecting an unknown
-  // version with `400 {"error": ...}` broke exactly that: too error-shaped to
-  // ignore, too unlike UnsupportedProtocolVersionError (no -32022, no
-  // `data.supported`) to retry against — so the client had nowhere to go and
-  // reported the server as unreachable. Every future revision would have hit
-  // the same wall.
+  // A legacy request's `MCP-Protocol-Version` header is not validated. Rejecting
+  // an unknown version with `400 {"error": ...}` once stranded dual-era
+  // clients: too error-shaped to ignore, too unlike UnsupportedProtocolVersionError
+  // (no -32022, no `data.supported`) to retry against. Modern requests get
+  // exactly that error from validateModernEnvelope above.
 
   // Handle MCP methods
   switch (method) {
+    case "server/discover":
+      return c.json({
+        jsonrpc: "2.0",
+        id,
+        result: discoverResult(MANAGEMENT_SERVER_INFO, {
+          capabilities: { tools: {} },
+          instructions: managementInstructions(view.name),
+        }),
+      });
+
     case "initialize":
       const requestedVersion = params?.protocolVersion as string | undefined;
       return c.json({
@@ -198,15 +251,9 @@ app.post("/", async (c) => {
         result: {
           protocolVersion: negotiateProtocolVersion(requestedVersion),
           _meta: { "ai.agentplaybooks/catalogRevision": MCP_CATALOG_REVISION, "ai.agentplaybooks/apiVersion": API_VERSION },
-          serverInfo: {
-            name: "agentplaybooks-management",
-            title: "AgentPlaybooks Management",
-            version: "0.4.0",
-          },
+          serverInfo: { ...MANAGEMENT_SERVER_INFO, title: "AgentPlaybooks Management" },
           capabilities: { tools: {} },
-          instructions: view.name === "directory"
-            ? "Manage the authenticated user's playbooks, instructions, skills, memory, canvas and workflow runs using the individually listed tools. Playbook operations require playbook_id. Use update_persona to edit and reset_persona to reset. This directory profile does not expose connected-service dispatchers, secret handling or dynamic tool discovery. Account and playbook permissions apply to every operation."
-            : "Manage the authenticated user's portable agents. The default core list is compact; use find_tools without playbook_id to discover more operations. Use find_tools(include_schemas=false) for short discovery and include_schemas=true for selected details or public /api/tools/{name}. For operations absent from the host catalog, use authenticated POST /api/control/{name} if HTTP execution is available. Full catalogs are an opt-in fallback; pinned domain views remain enforced. Playbook operations require playbook_id. Use update_persona to edit, reset_persona to reset. Use get_connection_info after a failure to inspect permissions and catalog visibility. Discovery does not register host functions. Use list_secrets for reveal policy and use_secret or use_secret_write for server-side credential injection. reveal_secret requires per-secret opt-in even for owner OAuth.",
+          instructions: managementInstructions(view.name),
         },
       });
 
@@ -214,7 +261,10 @@ app.post("/", async (c) => {
       return c.body(null, 202);
 
     case "ping":
-      return c.json({ jsonrpc: "2.0", id, result: {} });
+      // Removed in 2026-07-28; handshake-era clients still use it for liveness.
+      return modern
+        ? c.json({ jsonrpc: "2.0", id, error: { code: METHOD_NOT_FOUND, message: "Method not found: ping" } }, 404)
+        : c.json({ jsonrpc: "2.0", id, result: {} });
 
     case "tools/list":
       return c.body(
@@ -356,11 +406,13 @@ app.post("/", async (c) => {
     }
 
     default:
+      // 404 tells a modern client "this endpoint exists, that method does not";
+      // legacy callers keep their 200.
       return c.json({
         jsonrpc: "2.0",
         id,
-        error: { code: -32601, message: `Method not found: ${method}` },
-      });
+        error: { code: METHOD_NOT_FOUND, message: `Method not found: ${method}` },
+      }, modern ? 404 : 200);
   }
 });
 

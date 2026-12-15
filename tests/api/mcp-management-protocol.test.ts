@@ -313,3 +313,57 @@ describe("AgentPlaybooks management MCP transport", () => {
     expect(response.status).toBe(405);
   });
 });
+
+describe("management MCP endpoint in the 2026-07-28 era", () => {
+  beforeEach(() => {
+    mockValidateUserApiKey.mockResolvedValue(authenticatedUserKey);
+    mockGetAuthenticatedUser.mockResolvedValue(null);
+  });
+
+  const modern = (id: number, method: string, params: Record<string, unknown> = {}) => mcpRequest(
+    { id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } } },
+    { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method },
+  );
+
+  it("answers server/discover with identity, instructions and private caching hints", async () => {
+    const response = await POST(modern(1, "server/discover"));
+    const { result } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", capabilities: { tools: {} } });
+    expect(result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("agentplaybooks-management");
+    expect(result.instructions).toContain("playbook");
+  });
+
+  it("still requires authentication before discovery, as an OAuth protected resource", async () => {
+    mockValidateUserApiKey.mockResolvedValueOnce(null);
+    const response = await POST(modern(2, "server/discover"));
+    expect(response.status).toBe(401);
+    expect(response.headers.get("WWW-Authenticate")).toContain("oauth-protected-resource");
+  });
+
+  it("finishes tools/list and refuses ping and unknown methods with 404", async () => {
+    const listed = await (await POST(modern(3, "tools/list"))).json();
+    expect(listed.result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
+
+    for (const method of ["ping", "logging/setLevel", "initialize"]) {
+      const response = await POST(modern(4, method));
+      expect(response.status).toBe(404);
+      expect((await response.json()).error.code).toBe(-32601);
+    }
+  });
+
+  it("rejects a header that disagrees with the body", async () => {
+    const response = await POST(mcpRequest(
+      { id: 5, method: "tools/list", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } } },
+      { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call" },
+    ));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe(-32020);
+  });
+
+  it("refuses a foreign Origin with 403", async () => {
+    const response = await POST(mcpRequest({ id: 6, method: "initialize", params: {} }, { Origin: "https://attacker.example" }));
+    expect(response.status).toBe(403);
+  });
+});

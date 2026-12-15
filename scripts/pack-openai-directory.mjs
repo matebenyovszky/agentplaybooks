@@ -8,6 +8,20 @@ import { containsLiteralCredential } from '../packages/cli/src/plugin-package.js
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * The account endpoint's authorization server: Supabase Auth's OAuth 2.1 server
+ * for the production project, as `/.well-known/oauth-protected-resource/api/mcp/manage`
+ * names it. OpenAI asks for these endpoints in the package even though the
+ * server publishes them in its metadata, so they are spelled out here and
+ * pinned by the package test.
+ */
+const OAUTH_ISSUER = 'https://zcphxfospbvqplonkvco.supabase.co/auth/v1';
+export const DIRECTORY_OAUTH = {
+  authorizationUrl: `${OAUTH_ISSUER}/oauth/authorize`,
+  tokenUrl: `${OAUTH_ISSUER}/oauth/token`,
+  registrationUrl: `${OAUTH_ISSUER}/oauth/clients/register`,
+};
+
 export function directoryMcp(source) {
   const servers = source.mcpServers;
   if (Object.keys(servers ?? {}).length !== 1) throw new Error('Expected one account MCP server.');
@@ -20,7 +34,7 @@ export function directoryMcp(source) {
   }
   return { ...source, mcpServers: { 'agentplaybooks-account': {
     ...server, url: server.url + '?toolset=directory', extensions: { 'com.openai': { auth: {
-      type: 'oauth', client: { mode: 'dcr' },
+      type: 'oauth', client: { mode: 'dcr' }, ...DIRECTORY_OAUTH,
       defaultScopes: ['openid', 'email', 'profile', 'offline_access'],
     } } },
   } } };

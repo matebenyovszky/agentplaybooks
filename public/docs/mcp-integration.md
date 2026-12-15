@@ -425,6 +425,41 @@ Each playbook exposes these resources:
 
 The MCP endpoint supports standard JSON-RPC 2.0:
 
+### Protocol versions
+
+Both endpoints — one playbook (`/api/mcp/<guid>`) and the account
+(`/api/mcp/manage`) — serve every MCP revision from `2024-11-05` to
+`2026-07-28`, on the same URL. They pick the protocol from how the client opens:
+
+- **`2026-07-28` (stateless).** No handshake and no session. Each request
+  carries `_meta["io.modelcontextprotocol/protocolVersion"]` and
+  `_meta["io.modelcontextprotocol/clientCapabilities"]`, mirrored in the
+  `MCP-Protocol-Version`, `Mcp-Method` and (for `tools/call`, `resources/read`)
+  `Mcp-Name` headers. Start with `server/discover` to read the supported
+  versions, capabilities and instructions. Every result carries `resultType`,
+  and list and read results carry `ttlMs` and `cacheScope`.
+- **`2025-11-25` and earlier.** Open with `initialize`, as below.
+
+A request from a browser page on another site is refused with `403`. Clients
+that run on a server, like connectors, CLIs and gateways, send no `Origin`
+header and are not affected. A self-hosted instance lists its own web origins
+in `ALLOWED_ORIGINS`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "server/discover",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { "name": "my-client", "version": "1.0.0" }
+    }
+  }
+}
+```
+
 ### Initialize
 
 ```json
@@ -521,7 +556,7 @@ AgentPlaybooks includes a built-in secrets vault for encrypted credential storag
 
 By default, agents use the `use_secret` tool as a server-side proxy instead of reading secret values directly. Owners can separately opt a secret into API-key reveal access.
 
-For incremental model output, browsers and HTTP clients can bypass MCP using [`POST /api/playbooks/:guid/secrets/proxy` with `response_mode: "stream"`](./api-reference.md#streaming-without-mcp). The provider key is still injected server-side. MCP supports SSE transport, but APB's current secret tools buffer the upstream response into a final tool result; direct HTTP streaming avoids that buffering.
+For incremental model output, browsers and HTTP clients can bypass MCP using [`POST /api/playbooks/:guid/secrets/proxy` with `response_mode: "stream"`](./api-reference.md#streaming-rest-openapi-without-mcp). The provider key is still injected server-side. MCP supports SSE transport, but APB's current secret tools buffer the upstream response into a final tool result; direct HTTP streaming avoids that buffering.
 
 1. Agent calls `use_secret` with a secret name and target URL
 2. Server decrypts the secret internally
