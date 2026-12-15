@@ -32,7 +32,13 @@ import readline from "node:readline";
 
 const VERSION = "0.11.0";
 const LOGIN = "npx --yes @agentplaybooks/cli@0.11.0 login";
-const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+// The handshake era, newest first: what `initialize` may negotiate.
+const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+// The stateless era (no initialize, no session; version and capabilities in every
+// request's `_meta`). A client picks it by how it opens, and so do we upstream.
+const MODERN_VERSION = "2026-07-28";
+const SUPPORTED_VERSIONS = [MODERN_VERSION, ...PROTOCOL_VERSIONS];
+const META = "io.modelcontextprotocol/";
 const UPSTREAM_PROTOCOL = "2025-06-18";
 const LIST_TIMEOUT_MS = 15_000;
 // use_secret may wait up to 60 s for the API it calls; leave it room.
@@ -104,7 +110,21 @@ function currentKey(server) {
   return null;
 }
 
-class UpstreamError extends Error {}
+class UpstreamError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Header values travel plain when ASCII-safe, otherwise in the spec's Base64 sentinel. */
+function headerValue(value) {
+  return /^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(value) && !value.startsWith("=?base64?")
+    ? value
+    : `=?base64?${Buffer.from(value, "utf8").toString("base64")}?=`;
+}
+
+const NAME_SOURCE = { "tools/call": "name", "prompts/get": "name", "resources/read": "uri" };
 
 function describeFetchFailure(server, error) {
   const code = error?.cause?.code ?? error?.code ?? "";
@@ -125,10 +145,19 @@ async function post(server, message, timeoutMs) {
   const headers = {
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
-    "mcp-protocol-version": UPSTREAM_PROTOCOL,
     "x-api-key": apiKey,
   };
-  if (server.session) headers["mcp-session-id"] = server.session;
+  const modern = typeof message.params?._meta?.[`${META}protocolVersion`] === "string";
+  if (modern) {
+    // Stateless: the version and method are mirrored from the body, no session.
+    headers["mcp-protocol-version"] = MODERN_VERSION;
+    headers["mcp-method"] = message.method;
+    const name = NAME_SOURCE[message.method] ? message.params?.[NAME_SOURCE[message.method]] : undefined;
+    if (typeof name === "string") headers["mcp-name"] = headerValue(name);
+  } else {
+    headers["mcp-protocol-version"] = UPSTREAM_PROTOCOL;
+    if (server.session) headers["mcp-session-id"] = server.session;
+  }
   let response;
   try {
     response = await fetch(server.endpoint, {
@@ -143,18 +172,18 @@ async function post(server, message, timeoutMs) {
     throw new UpstreamError(describeFetchFailure(server, error));
   }
   if (response.status === 401 || response.status === 403) {
-    throw new UpstreamError(`${server.label} refused the stored key (HTTP ${response.status}). Store a valid one with: ${LOGIN} --url=${server.baseUrl}`);
+    throw new UpstreamError(`${server.label} refused the stored key (HTTP ${response.status}). Store a valid one with: ${LOGIN} --url=${server.baseUrl}`, response.status);
   }
-  if (response.status === 404 && server.session) {
+  if (response.status === 404 && server.session && !modern) {
     // The server forgot the session; the caller starts a new one.
     server.session = undefined;
     throw new UpstreamError("session expired");
   }
-  const session = response.headers.get("mcp-session-id");
+  const session = modern ? null : response.headers.get("mcp-session-id");
   if (session) server.session = session;
   if (message.id === undefined) return null;
   const text = await response.text();
-  if (!response.ok) throw new UpstreamError(`${server.label} answered HTTP ${response.status}.`);
+  if (!response.ok) throw new UpstreamError(`${server.label} answered HTTP ${response.status}.`, response.status);
   const body = (response.headers.get("content-type") ?? "").includes("text/event-stream")
     ? text.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim())
       .map((data) => JSON.parse(data)).find((reply) => reply.id === message.id)
@@ -166,9 +195,52 @@ async function post(server, message, timeoutMs) {
 
 const initialized = new WeakMap();
 
+/**
+ * The caller's own protocol metadata describes its exchange with this process,
+ * not ours with the server: forwarding a modern client's `_meta` to a legacy
+ * server would make that server read the call as modern and refuse it.
+ */
+function withoutProtocolMeta(params) {
+  if (!params?._meta) return params;
+  const meta = Object.fromEntries(Object.entries(params._meta).filter(([key]) => !key.startsWith(META)));
+  const { _meta, ...rest } = params;
+  void _meta;
+  return Object.keys(meta).length ? { ...rest, _meta: meta } : rest;
+}
+
+function modernParams(params) {
+  return {
+    ...(params ?? {}),
+    _meta: {
+      ...(params?._meta ?? {}),
+      [`${META}protocolVersion`]: MODERN_VERSION,
+      [`${META}clientCapabilities`]: {},
+      [`${META}clientInfo`]: { name: "agentplaybooks-servers", version: VERSION },
+    },
+  };
+}
+
+/**
+ * Which era a server speaks, found once per server: a modern `server/discover`
+ * first, the `initialize` handshake if that is refused with anything but an
+ * authentication failure. An older AgentPlaybooks server keeps working; a
+ * current one is used without a session to lose.
+ */
 function ensureInitialized(server) {
   if (!initialized.has(server)) {
     const ready = (async () => {
+      try {
+        const discovered = await post(server, {
+          jsonrpc: "2.0", id: nextUpstreamId++, method: "server/discover", params: modernParams(),
+        }, LIST_TIMEOUT_MS);
+        if (Array.isArray(discovered?.supportedVersions) && discovered.supportedVersions.includes(MODERN_VERSION)) {
+          server.modern = true;
+          return;
+        }
+      } catch (error) {
+        if (!(error instanceof UpstreamError) || error.status === 401 || error.status === 403) throw error;
+      }
+      server.modern = false;
       await post(server, {
         jsonrpc: "2.0",
         id: nextUpstreamId++,
@@ -187,7 +259,9 @@ async function request(server, method, params, timeoutMs) {
   for (let attempt = 0; ; attempt += 1) {
     await ensureInitialized(server);
     try {
-      return await post(server, { jsonrpc: "2.0", id: nextUpstreamId++, method, params }, timeoutMs);
+      const own = withoutProtocolMeta(params);
+      const body = { jsonrpc: "2.0", id: nextUpstreamId++, method, params: server.modern ? modernParams(own) : own };
+      return await post(server, body, timeoutMs);
     } catch (error) {
       if (attempt === 0 && error instanceof UpstreamError && error.message === "session expired") {
         initialized.delete(server);
@@ -378,9 +452,75 @@ function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
 }
 
+const CACHEABLE = new Set(["server/discover", "tools/list"]);
+
+/**
+ * A 2026-07-28 request on stdio: the client says so in `_meta`, or opens with
+ * `server/discover`, which has no older counterpart. Returns the refusal the
+ * revision defines when the envelope is incomplete, else null.
+ */
+function modernProblem(method, params) {
+  const version = params?._meta?.[`${META}protocolVersion`];
+  if (typeof version !== "string") {
+    return { code: -32602, message: `Missing required _meta field: ${META}protocolVersion` };
+  }
+  if (!SUPPORTED_VERSIONS.includes(version)) {
+    return { code: -32022, message: "Unsupported protocol version", data: { supported: SUPPORTED_VERSIONS, requested: version } };
+  }
+  const capabilities = params._meta[`${META}clientCapabilities`];
+  if (!capabilities || typeof capabilities !== "object" || Array.isArray(capabilities)) {
+    return { code: -32602, message: `Missing required _meta field: ${META}clientCapabilities` };
+  }
+  return null;
+}
+
+/** What the revision requires of every result, and of the cacheable ones. */
+function modernResult(method, result) {
+  return {
+    resultType: "complete",
+    ...result,
+    ...(CACHEABLE.has(method) ? { ttlMs: 0, cacheScope: "private" } : {}),
+  };
+}
+
 async function handle(message) {
   const { id, method, params } = message;
   if (id === undefined || id === null) return; // notifications: nothing to answer
+  const modern = method === "server/discover" || typeof params?._meta?.[`${META}protocolVersion`] === "string";
+  if (modern) {
+    const problem = modernProblem(method, params);
+    if (problem) {
+      send({ jsonrpc: "2.0", id, error: problem });
+      return;
+    }
+    try {
+      let result;
+      switch (method) {
+        case "server/discover":
+          result = {
+            supportedVersions: SUPPORTED_VERSIONS,
+            capabilities: { tools: {} },
+            instructions: instructions(),
+            _meta: { [`${META}serverInfo`]: { name: "agentplaybooks-servers", title: "AgentPlaybooks servers", version: VERSION } },
+          };
+          break;
+        case "tools/list":
+          result = { tools: await listTools() };
+          break;
+        case "tools/call":
+          result = await callTool(params);
+          break;
+        default:
+          // ping and initialize included: the stateless revision has neither.
+          send({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
+          return;
+      }
+      send({ jsonrpc: "2.0", id, result: modernResult(method, result) });
+    } catch (error) {
+      send({ jsonrpc: "2.0", id, error: { code: -32603, message: error instanceof Error ? error.message : String(error) } });
+    }
+    return;
+  }
   try {
     switch (method) {
       case "initialize": {
