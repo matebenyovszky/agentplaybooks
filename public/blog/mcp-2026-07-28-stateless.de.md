@@ -7,8 +7,9 @@ author: Mate Benyovszky
 
 # AgentPlaybooks spricht jetzt MCP 2026-07-28 — zustandslos, auf jedem Endpunkt
 
-Die Revision **2026-07-28** des Model Context Protocol ist die größte Änderung
-an MCP seit seiner Einführung. Sie entfernt den `initialize`-Handshake und die
+Die Revision **2026-07-28** des Model Context Protocol, oft „MCP 2.0“ genannt,
+obwohl die Spezifikation selbst keinen solchen Namen verwendet, ist die größte
+Änderung an MCP seit seiner Einführung. Sie entfernt den `initialize`-Handshake und die
 Sitzungen auf Protokollebene. Jede Anfrage trägt jetzt ihre Protokollversion,
 die Identität des Clients und seine Fähigkeiten in `_meta`, und die HTTP-Header
 wiederholen sie, damit ein Load Balancer eine Anfrage weiterleiten kann, ohne

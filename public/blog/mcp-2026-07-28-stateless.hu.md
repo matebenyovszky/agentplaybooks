@@ -7,8 +7,9 @@ author: Mate Benyovszky
 
 # Az AgentPlaybooks már az MCP 2026-07-28-at beszéli — állapotmentesen, minden végponton
 
-A Model Context Protocol **2026-07-28**-as változata a bevezetése óta a
-legnagyobb változás az MCP-ben. Eltűnik belőle az `initialize` kézfogás és a
+A Model Context Protocol **2026-07-28**-as változata, amelyet sokan „MCP 2.0”
+néven emlegetnek, bár a specifikáció maga nem használ ilyen nevet, a bevezetése
+óta a legnagyobb változás az MCP-ben. Eltűnik belőle az `initialize` kézfogás és a
 protokollszintű session. Minden kérés maga hozza a protokollverziót, a kliens
 azonosítóját és képességeit a `_meta` mezőben, és a HTTP-fejlécek is
 megismétlik ezeket, hogy egy terheléselosztó a törzs elolvasása nélkül

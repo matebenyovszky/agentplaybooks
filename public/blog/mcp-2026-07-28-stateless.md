@@ -7,7 +7,8 @@ author: Mate Benyovszky
 
 # AgentPlaybooks Now Speaks MCP 2026-07-28 — Stateless, on Every Endpoint
 
-The Model Context Protocol revision **2026-07-28** is the largest change to MCP
+The Model Context Protocol revision **2026-07-28**, often called "MCP 2.0"
+although the specification itself uses no such name, is the largest change to MCP
 since it launched. It removes the `initialize` handshake and protocol-level
 sessions. Each request now carries its protocol version, client identity and
 capabilities in `_meta`, and the HTTP headers repeat them so a load balancer can
