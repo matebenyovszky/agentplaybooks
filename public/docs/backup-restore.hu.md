@@ -21,7 +21,7 @@ Az önhosztolt példány állapot nélküli alkalmazás-konténerből áll (a gy
 | **Környezet / titkok** | Kapcsolati URL-ek, JWT, service-role kulcs | Csak **kitakart** másolat (`<redacted>`) |
 | **Titkosítási mesterkulcs** (`SECRETS_ENCRYPTION_KEY`) | HKDF bemenet minden titokhoz | **Soha nincs az archívumban.** Külön tárolandó (HSM, lezárt boríték, jelszókezelő), saját offsite másolattal |
 
-Az alkalmazáskép ebből a repóból épül újra. A kontéerrétegek nem a hivatalos mentés.
+Az alkalmazáskép ebből a repóból épül újra. A konténerrétegek nem a hivatalos mentés.
 
 Az `apb push` hordozható pillanatképei skilleket és MCP-**hivatkozásokat** tárolnak, nem a széf értékeit. Nem helyettesítik ezt a runbookot.
 
@@ -52,6 +52,7 @@ Cron példa (a compose projektet látó gépen):
 ```bash
 # /etc/cron.d/agentplaybooks-backup
 SHELL=/bin/bash
+# 02:15 local, every day
 15 2 * * *  root  set -a; . /etc/agentplaybooks/backup.env; set +a; /opt/agentplaybooks/scripts/self-host/backup.sh >>/var/log/apb-backup.log 2>&1
 ```
 
@@ -143,14 +144,14 @@ A `restore.sh` **eldobja és újra létrehozza** a céladatbázist. Élő, még 
 | `scripts/self-host/backup.env.example` | Környezeti sablon (kitöltött példányt tilos commitolni) |
 
 ```bash
-# Mentés (a repó gyökeréből)
+# Backup (from the repository root)
 set -a; . /etc/agentplaybooks/backup.env; set +a
 ./scripts/self-host/backup.sh
 
-# Visszaállítás üres kötetekre
+# Restore onto empty volumes
 ./scripts/self-host/restore.sh --archive backups/agentplaybooks-backup-….tar.gz.enc
 
-# Automatizált drill (a CI is ezt futtatja)
+# Automated drill (also run by CI)
 ./scripts/self-host/restore-drill.sh
 ```
 

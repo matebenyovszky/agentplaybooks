@@ -47,89 +47,113 @@ telepítésnél katalógusfrissítés vagy programfrissítés kellhet a megjelen
 
 ### Telepítés az AgentPlaybooks CLI-vel
 
-A CLI 0.8.0 a memória plugint is tartalmazza. A gateway gépén vagy
-konténerében, a Hermest futtató felhasználóval futtasd:
+Telepítsd a CLI 0.8.0-t, majd nézd meg előre és alkalmazd a profilszintű beállítást:
 
 ```bash
 npm install -g @agentplaybooks/cli@0.8.1
 apb memory setup PRIVATE_PLAYBOOK_GUID --target=hermes --profile=work
 apb memory setup PRIVATE_PLAYBOOK_GUID --target=hermes --profile=work --apply
-HERMES_HOME="$HOME/.hermes/profiles/work" hermes memory setup
-HERMES_HOME="$HOME/.hermes/profiles/work" hermes memory status
+HERMES_HOME=~/.hermes/profiles/work hermes memory setup
+HERMES_HOME=~/.hermes/profiles/work hermes memory status
 ```
 
-Az első setup parancs csak tervet készít; az `--apply` telepíti a csomagolt
-plugint és kiválasztja a providert. A névvel választott profil a `--profile=work` kapcsolóval adható meg. A profilgyökér a `HERMES_HOME` vagy a
-`--hermes-home=<directory>` segítségével adható meg. A parancs megőrzi a többi
-beállítást, jelzi az ütköző pluginfájlokat vagy a már kiválasztott másik
-providert, és nem másol hitelesítő adatokat. Ez a katalógustelepítés
-alternatívája. A meglévő helyi memóriát nem importálja.
+A `--hermes-home` a telepítés gyökerét választja ki, a `--profile` pedig azon
+belül a névvel megadott profilt. A meglévő, eltérő pluginfájlokat a Hermesen
+keresztül kell frissíteni, vagy kifejezetten egyeztetni. A setup soha nem írja
+felül őket, és nem migrálja a meglévő memóriát.
+A 0.3.0-s memóriaplugin tükrözött cserénél és törlésnél a Hermes pontos
+`previous_content` mezőjét használja. Többértelmű vagy hiányzó azonosításnál
+zártan hibázik (fail closed), és egyeztetést igényel.
+
+A 0.3.1-es memóriaplugin egyetlen hitelesített `private_check=1` API-kéréssel
+ellenőrzi a privát láthatóságot és a memória-hozzáférést, a régebbi kliensek
+várt névtelen 404-es válasza nélkül. A kéréseit
+`AgentPlaybooks-Hermes-Memory/0.3.1` néven azonosítja. Minden írás továbbra is
+újraellenőrzi a privát állapotot és a hitelesítő adatokat; régebbi szervereken
+megmarad a korábbi ellenőrzés. A már telepített pluginokat és a rögzített
+katalógus-/npm-csomagokat frissíteni kell ehhez a működéshez; a szerver
+telepítése önmagában nem frissíti őket.
 
 ## Használat és kipróbálás
+
+A 0.4.0-s memóriaplugin alapbeállítása `recall_mode: explicit`: csak a
+memóriaeszközök hívásai indítanak keresést. Az inicializálás és a nem használt
+prefetch callbackek nem indítanak hálózati kérést. Körönkénti automatikus
+felidézéshez állítsd a `recall_mode` értékét `automatic`-ra a
+memóriaszolgáltató beállításaiban. Ehhez a telepített providert frissíteni kell;
+a szerver telepítése nem változtat a kliens működésén. A fiókkulcs vagy a
+playbook cseréje után indítsd újra a kiválasztott Hermes-profilt, hogy a régi
+kliensek és a felidézési állapot törlődjenek.
 
 | Eszköz | Feladat |
 |---|---|
 | `apb_memory_search` | Szó szerinti keresés; keresőkifejezés nélkül az aktuális emlékek listázása |
 | `apb_memory_read` | Ismert kulcs olvasása, archivált bejegyzésnél is |
 | `apb_memory_write` | Kulcs létrehozása vagy frissítése JSON-értékkel, összefoglalóval és memóriaszinttel |
-| `apb_memory_history` | Korábbi változatok megtekintése |
+| `apb_memory_history` | Egy kulcs korábbi változatainak megtekintése |
 | `apb_memory_archive` | Elrejtés a normál keresés elől a tartalom és az előzmények megtartásával |
 | `apb_memory_delete` | Bejegyzés és távoli előzményei végleges törlése |
 
 Első próbának kérd meg a Hermest, hogy az `apb_memory_write` eszközzel mentse
 el a `project_language` kulcsot `{"language":"Hungarian"}` értékkel.
-Új munkamenetben olvastasd vissza. Javítsd az értéket az AgentPlaybooks
-szerkesztőjében, majd olvastasd újra, és nézesd meg az előzményeit. Archiváld a
-próbabejegyzést, ellenőrizd, hogy a normál keresés már nem adja vissza, végül
-töröld.
+Indíts új munkamenetet, és kérd meg, hogy olvassa vissza ezt a kulcsot. Javítsd
+az értéket az AgentPlaybooks szerkesztőjében, majd kérd meg a Hermest, hogy
+olvassa újra, és nézze meg az előzményeit. Archiváld a próbabejegyzést,
+ellenőrizd, hogy a normál keresés már nem adja vissza, végül töröld.
 
-A provider a Hermes saját memóriaeszközének új, sikeres, explicit írásait is
-tükrözi: a hozzáadásokat, cseréket és törléseket. Cserénél megmarad a távoli
-kulcs és az előzménye. Az írások agent-, munkamenet-, szerző-, platform- és
-forrásadatokat kapnak. Csak a fő agent kontextusából történhet írás.
+A provider a Hermes beépített memóriaeszközével végzett új, sikeres, explicit
+írásokat is tükrözi. A hozzáadások, cserék és törlések támogatottak; cserénél
+megmarad a távoli bejegyzés kulcsa és az előzménye. Az írások agent-,
+munkamenet-, szerző-, platform- és forrásmetaadatokat hordoznak. Csak a fő
+agent kontextusai írnak.
 
-A helyi `MEMORY.md` és `USER.md` továbbra is működik. **A távoli javítás nem
-írja át a helyi példányt.** Helyi memóriából tükrözött tényt ott is javítani
-vagy törölni kell. A végleges elfelejtéshez mindkét példányt el kell távolítani;
-az archiválás megtartja az adatot.
+A Hermes helyi `MEMORY.md` és `USER.md` fájlja továbbra is aktív. **A távoli
+javítás nem írja át a helyi példányt.** Ha egy tényt a helyi memóriából
+tükröztél, ott is javítsd vagy töröld. A végleges elfelejtéshez mindkét
+példányt el kell távolítani; az archiválás megtartja az információt.
 
 ## Profilhatárok és megosztott tudás
 
-Profilonként külön privát memóriaplaybookot használj. Aki hozzáfér a profilhoz,
-annak a memória is közös, beleértve az üzenetküldő gateway résztvevőit. A szerző
-adata a bejegyzés eredetét jelzi, nem személyenkénti hozzáférést szabályoz.
-Felhasználók elkülönítéséhez külön profilok és külön privát playbookok kellenek.
+Profilonként egy privát memóriaplaybookot használj. Mindenki, aki használhatja
+a profilt, osztozik a memóriáján, beleértve az üzenetküldő gateway résztvevőit
+is. A szerző metaadata az eredetet rögzíti; nem hoz létre személyenkénti
+hozzáférési korlátozást. Ha a felhasználóknak elkülönített memória kell,
+használj külön profilokat és külön privát playbookokat.
 
 A beállító opcionális `shared_playbooks` mezője vesszővel elválasztott
-GUID-okat fogad. Ezek csak olvasható források, amelyeket az eszközök `source`
-paraméterével választhatsz ki. Az automatikus felidézés a személyes és a beállított csapatplaybookokat
-használja; a csak olvasható forrásokat explicit eszközhívással kérdezheted le. A CLI megfelelő kapcsolója: `--shared=<guid>,<guid>`.
+playbook-GUID-okat fogad. Ezek csak olvasható források, amelyeket az eszközök
+`source` paraméterével választhatsz ki; az automatikus felidézés a személyes és
+a beállított csapatplaybookokban keres, a csak olvasható forrásokat explicit
+módon kell lekérdezni. A CLI megfelelő kapcsolója:
+`--shared=<guid>,<guid>`.
 
-Nyilvános megosztott forráshoz nem kell kulcs. Privát forráshoz adj meg külön,
-csak olvasási jogosultságú kulcsot a profil titokkörnyezetében:
-`AGENTPLAYBOOKS_SHARED_<GUID_WITHOUT_HYPHENS_UPPERCASE>_API_KEY`.
-A személyes playbook kulcsát a provider nem használja a megosztott forrásokhoz.
+Nyilvános megosztott forráshoz nem kell kulcs. Privát megosztott forráshoz adj
+meg külön, csak olvasási jogosultságú kulcsot a profil titokkörnyezetében:
+`AGENTPLAYBOOKS_SHARED_<GUID_WITHOUT_HYPHENS_UPPERCASE>_API_KEY`. A provider
+soha nem használja a személyes playbook kulcsát a megosztott forrásokhoz.
 
-A személyes írások visszautasítják a nyilvános és nem listázott playbookokat.
-Tartsd a playbookot privátként: láthatóságának későbbi módosítása a meglévő
-tartalmakat is elérhetővé teszi a szolgáltatás hozzáférési szabályai szerint.
-A láthatóság ellenőrzése és az írás külön kérés, nem egyetlen atomi művelet.
+A személyes írások visszautasítják a nyilvános és a nem listázott
+playbookokat. Tartsd a playbookot privátként: a láthatóság későbbi módosítása a
+meglévő tartalmakat a szolgáltatás hozzáférési modellje szerint elérhetővé
+teszi. A láthatóság ellenőrzése és az írás külön kérés, nem atomi
+láthatósági zár.
 
 ### Csapatmemória
 
-Egy ügyön dolgozó csapat **írható** közös memóriát is használhat: egy privát
-playbookot a csapatnak. Vedd fel a `team_playbooks` mezőbe (CLI:
-`--team=<guid>`), és minden tag profiljában add meg a kulcsát
+Egy ügyön dolgozó csapat **írható** memóriát is megoszthat: egy privát
+playbookot a csapatnak. Vedd fel a `team_playbooks` mezőbe (CLI: `--team=<guid>`),
+és minden tag profiljában add meg a kulcsát
 `AGENTPLAYBOOKS_TEAM_<GUID_WITHOUT_HYPHENS_UPPERCASE>_API_KEY` néven. Egy
-`memory:read` és `memory:write` jogú, playbook-szintű kulcs megfelel.
+`memory:read` és `memory:write` jogosultságú, playbookhoz kötött kulcs megfelel.
 
-- Írni, archiválni és törölni a `source` paraméterrel lehet benne, ennek értéke
-  a csapat GUID-ja. `source` nélkül az írás továbbra is a személyes memóriába megy.
-- Az automatikus visszakeresés a személyes memóriában és legfeljebb hét csapatmemóriában
-  keres. A csapat találatait a csapat GUID-ja jelöli.
-- Nyilvános vagy nem listázott csapat-playbookba az írást a provider visszautasítja,
-  ugyanúgy, mint a személyesnél. A megosztottként felvett forrás csak olvasható
-  marad. Ha egy GUID mindkét listában szerepel, csapatforrásnak számít.
+- Írni, archiválni és törölni benne úgy lehet, hogy a `source` értéke a csapat
+  GUID-ja. `source` nélkül az írás továbbra is a személyes memóriába megy.
+- Az automatikus felidézés a személyes memóriában és legfeljebb hét beállított
+  csapatplaybookban keres. A csapat találatait a csapat GUID-ja jelöli.
+- A csapatírást a provider visszautasítja, ha a playbook nyilvános vagy nem
+  listázott, ugyanúgy, mint a személyesnél. A megosztottként felvett forrás csak
+  olvasható marad. Ha egy GUID megosztottként és csapatként is szerepel,
+  csapatforrásnak számít.
 - A Hermes beépített memóriájának tükrözése mindig a személyes memóriába megy.
 
 Az ügy lezárásakor archiváld vagy töröld a csapat-playbookot, és vedd ki a
@@ -137,52 +161,45 @@ Az ügy lezárásakor archiváld vagy töröld a csapat-playbookot, és vedd ki 
 
 ## Keresés és jelenlegi korlátok
 
-A 0.4.0-s memóriaplugin alapbeállítása `recall_mode: explicit`: csak a memória-
-toolok hívásakor keres. Az inicializálás és a nem használt felidézés nem indít
-hálózati kérést. A beállításokban `automatic` értékkel bekapcsolható a körönkénti
-felidézés. Kulcs- vagy fiókváltás után indítsd újra a kiválasztott Hermes-profilt.
-
-A külön bekapcsolt automatikus felidézés legfeljebb négy kulcsszóval, párhuzamosan keres a
-személyes és csapatmemóriában. Legfeljebb nyolc forrást és négy párhuzamos
-lekérést használ, összesen legfeljebb nyolc kereséssel és négy másodperces időkerettel. A találatokat rangsorolja és
-összevonja; legfeljebb nyolc rövid bejegyzést, összesen 8000 karaktert ad át.
-A teljes tartalom `apb_memory_read` hívással olvasható. Angol és magyar gyakori
-szavakat szűr; a keresés nem szemantikus és nem végez szótövezést. Az explicit
-`apb_memory_search` továbbra is szó szerinti keresés.
-
-A 0.3.0-s plugin tükrözéskor a Hermes pontos `previous_content` mezőjét
-használja. Hiányzó vagy többértelmű egyezésnél nem módosít távoli emléket;
-ilyenkor kézi egyeztetés kell. A `memory setup --profile=work` ugyanúgy választ
-profilt, mint a `connect` és az új `hermes setup`. A CLI kiadása 0.8.0.
-
-A 0.3.1-es memóriaplugin egy hitelesített `private_check=1` API-kéréssel
-ellenőrzi a privát állapotot és a memória-hozzáférést, így az új szerveren
-nem generál szándékos névtelen 404-et. A kliensazonosítója
-`AgentPlaybooks-Hermes-Memory/0.3.1`. Minden írás előtt friss ellenőrzés
-történik; régi szerveren megmarad a korábbi ellenőrzés. A már telepített
-pluginokat és a korábbi verzióra rögzített katalógus-/npm-csomagokat frissíteni
-kell ehhez: a szerver telepítése önmagában nem frissíti a klienseket.
+A külön bekapcsolható automatikus felidézés legfeljebb négy kulcsszót nyer ki,
+párhuzamosan keres a személyes és a csapatforrásokban (legfeljebb nyolc forrás
+és összesen nyolc keresési kérés, négy worker, négy másodperces időkeret), majd
+rangsorolja és összevonja a találatokat. Legfeljebb nyolc rövid bejegyzést és
+8000 karaktert illeszt be; a teljes tartalomhoz használd az `apb_memory_read`
+eszközt. A lassú források nem nyomják el a már elkészült eredményeket. Az angol
+és magyar töltelékszavakat szűri; ez lexikai egyeztetés, nem embedding és nem
+morfológiai/szemantikus keresés. Az explicit `apb_memory_search` szó szerinti és
+változatlan marad.
 
 A plugin nem tölti fel a teljes beszélgetéseket, nem nyer ki automatikusan
-tényeket, nem importálja tömegesen a helyi memóriát, és nem ad gyorsítótárat,
-offline várólistát vagy automatikus újrapróbálkozást. Az azonos automatikus keresést
-30 másodpercig elnyomja; 401/403 után 60 másodpercig szünetelteti a hitelesített
-lekéréseket. A sikertelen API-
-műveleteket jelzi, nem teszi félre későbbre.
+tényeket, nem importálja tömegesen a meglévő helyi memóriát, és nem ad
+eredménygyorsítótárat, offline várólistát vagy automatikus újrapróbálkozást. Az
+ismétlődő automatikus lekérdezéseket 30 másodpercig elnyomja; 401/403 után 60
+másodpercre szünetelteti a hitelesített kéréseket. A sikertelen explicit
+API-műveleteket jelzi, nem teszi félre későbbre.
 
-A szinteket, időbélyegeket és előzményeket a [memória-API útmutatója](./memory.md),
-a megvalósítást a [provider forráskódja és tesztjei](https://github.com/matebenyovszky/agentplaybooks/tree/main/packages/hermes-memory)
-részletezik. Az automatizált tesztek a REST-működést és a valódi Hermes
-betöltőjét, Desktop-sémáját, eszközeit, memóriaírási eseményeit és profilváltását
-ellenőrzik helyi HTTP-tesztszerverrel, éles fiók használata nélkül.
+A szinteket, időbélyegeket, előzményeket és az archiválást lásd a
+[memória-API útmutatójában](./memory.md), a megvalósítás részleteit pedig a
+[provider forráskódjában és tesztjeiben](https://github.com/matebenyovszky/agentplaybooks/tree/main/packages/hermes-memory).
+Az automatizált ellenőrzések a REST-szerződést, valamint a valódi Hermes
+betöltőt, a Desktop-sémát, az eszközbeillesztést, a memóriaírási hookokat és a
+profilváltást próbálják ki egy helyi HTTP-tesztszerverrel szemben; éles fiókot
+nem használnak.
 
 ## Felesleges forgalom csökkentése (0.3.2)
 
-Nincs időzített lekérdezés. A rövid magyar és angol visszajelzések (például
-„köszönöm”, „rendben”, „oké”) nem indítanak felidézést. Ugyanazt a kérdést ugyanabban
-a munkamenetben, ugyanazokon a forrásokon 30 másodpercig nem keresi újra. Csak
-a kérdés lenyomatát tárolja átmenetileg; memóriatartalmat nem gyorsítótáraz.
-Sikeres memóriaírás után ismét kereshet. Az explicit keresés és olvasás végig működik.
+Nincs időzített lekérdezés. A rövid angol és magyar visszajelzések (köztük a
+`köszönöm`, a `rendben` és az `oké`) kihagyják az automatikus felidézést. Ugyanazt
+a lekérdezést ugyanabban a munkamenetben és ugyanazzal a forráskészlettel 30
+másodpercig elnyomja; csak egy korlátos, memóriában tartott lenyomatot őriz
+meg, felidézett tartalmat nem gyorsítótáraz és nem játszik vissza. Egy sikeres
+explicit memóriamódosítás feloldja ezt az elnyomást. Az explicit keresési és
+olvasási eszközök mindig elérhetők maradnak.
 
-Hibánál az adott forrást azonnal abbahagyja és 60 másodpercig kihagyja az automatikus
-felidézésből. A többi forrás ettől még működik. Nincs háttérben ütemezett újrapróbálkozás.
+Az automatikus felidézés forrásonként sorban dolgozza fel a kulcsszavakat,
+miközben a különböző forrásokban párhuzamosan keres. A hibás forrást azonnal
+leállítja, és 60 másodpercig kihagyja, így egy hiba nem sokszorozódik négy
+kéréssé. A többi forrás folytatja. Az időköz lejárta utáni következő,
+felhasználó által kiváltott felidézés újra próbálkozhat; háttérben ütemezett
+újrapróbálkozás nincs. A privát láthatóságot minden írás előtt továbbra is
+frissen ellenőrzi.
