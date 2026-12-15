@@ -1,6 +1,6 @@
 # Serving both MCP eras
 
-Status: phases 0-2 done; phase 3 unscheduled
+Status: phases 0-2 done, phase 1 completed on both endpoints and the CLI relay (2026-12); phase 3 unscheduled
 
 ## What happened
 
@@ -82,12 +82,38 @@ Not required for us, and deliberately out of scope until something needs them:
 no OAuth challenge, no rejection of unknown protocol revisions. This is what
 makes the documented fallback work at all.
 
-**Phase 1 — modern era, server side.** Era detection in front of the existing
+**Phase 1 — modern era, server side (done).** Era detection in front of the existing
 dispatch, envelope validation, `server/discover`, the four status/code
 corrections, `Origin` validation. The tool and resource handlers are unchanged:
 what differs between eras is the envelope, not the payload. A dual-era server is
 explicitly allowed to serve both on one endpoint, selecting behaviour from how
 the client opens — modern `_meta` means modern, `initialize` means legacy.
+
+Phase 1 first landed on the playbook endpoint only, and it left out what the
+revision asks of *results* rather than requests. It now covers both endpoints:
+
+- `/api/mcp/manage` is dual-era too: `server/discover`, envelope validation,
+  404 for `ping` and unknown methods. Authentication still comes before
+  discovery there — that endpoint *is* an OAuth protected resource, so a 401
+  is the honest answer, unlike a private playbook's handshake.
+- Every modern result carries `resultType`; `server/discover`, the list
+  methods, `resources/read` and the skills extension carry `ttlMs: 0` and a
+  `cacheScope`. `public` is reserved for a public playbook asked without any
+  credential; everything else is `private`. The handlers stay era-neutral —
+  `finishModernResponse` adds these fields to a modern exchange's response in
+  one place, keeping values a handler chose itself.
+- `-32002` (resource not found) becomes `-32602` in a modern exchange, as the
+  revision requires.
+- `_meta["io.modelcontextprotocol/clientCapabilities"]` is required; a request
+  without it is `400` and `-32602`. A version problem is reported first, so a
+  client on an unknown revision still gets the `-32022` list to retry with.
+- `Origin` is validated on both endpoints, in both eras: absent, our own, or a
+  CORS-allowed origin passes; anything else is `403` before the body is read.
+- The CLI's stdio relay (`apb mcp stdio`) mirrors `MCP-Protocol-Version`,
+  `Mcp-Method` and `Mcp-Name` from a modern request's `_meta`, carries no
+  session for it, and passes the modern 4xx refusals (`-32020`, `-32021`,
+  `-32022`, `-32601`, `-32602`) through with their code — a generic `-32000`
+  sent modern stdio clients to the wrong branch of their fallback.
 
 **Phase 2 — modern era, federation client (done).** Opens modern: one POST
 carrying per-request `_meta` and the mirrored headers, no handshake and no

@@ -1,5 +1,6 @@
 import { credentialProblem, presentedApiKey } from "./api-key-header";
 import { oauthBearerChallenge } from "@/lib/mcp-oauth";
+import { isAllowedOrigin } from "./hono";
 
 /**
  * Transport-level rules shared by every MCP endpoint in this app.
@@ -58,6 +59,30 @@ export function negotiateProtocolVersion(requested?: unknown): string {
     && (LEGACY_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
     ? requested
     : LATEST_LEGACY_PROTOCOL_VERSION;
+}
+
+/**
+ * The Streamable HTTP transport's defence against DNS rebinding: an `Origin`
+ * that is present and not ours is refused with 403, in every protocol era.
+ *
+ * Absent is fine — server-side clients (connectors, CLIs, gateways) send none.
+ * Our own origin is fine, and so is any origin the CORS policy already trusts
+ * with a credentialed call. Anything else is a page on some other site. CORS
+ * alone does not stop it: a "simple" cross-site POST (`text/plain`) is sent
+ * without a preflight, and the browser only hides the answer afterwards. On a
+ * self-hosted instance inside a private network, that is how a rebinding page
+ * would reach a playbook through the visitor's machine.
+ */
+export function mcpOriginRefusal(request: Request): Response | null {
+  const origin = request.headers.get("Origin");
+  if (!origin) return null;
+  let own: string | null = null;
+  try { own = new URL(request.url).origin; } catch { /* keep null */ }
+  if (origin === own || isAllowedOrigin(origin)) return null;
+  return new Response(
+    JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Forbidden: this Origin may not call the MCP endpoint" } }),
+    { status: 403, headers: { "Content-Type": "application/json; charset=UTF-8" } },
+  );
 }
 
 /**

@@ -19,11 +19,15 @@ import { assertPublicDestination, UnsafeDestinationError } from "@/lib/outbound-
 import {
   METHOD_NOT_FOUND,
   discoverResult,
+  finishModernResponse,
   isModernRequest,
+  markModernExchange,
+  setModernCacheScope,
   validateModernEnvelope,
 } from "@/app/api/_shared/mcp-modern";
 import {
   LATEST_PROTOCOL_VERSION,
+  mcpOriginRefusal,
   privateAccessRefusal,
   isHandshakeMethod,
   isNotification,
@@ -299,6 +303,14 @@ function parseMarkdownSections(content: string): CanvasSection[] {
 
 const app = createApiApp("/api/mcp/:guid");
 app.use("*", async (c, next) => {
+  const refusal = mcpOriginRefusal(c.req.raw);
+  if (refusal) return refusal;
+  await next();
+  // The handlers below are era-neutral; a modern exchange gets its envelope
+  // fields (resultType, caching hints, error codes) here, in one place.
+  c.res = await finishModernResponse(c.req.raw, c.res);
+});
+app.use("*", async (c, next) => {
   if (c.req.method !== "POST") return next();
   startMcpPerformance(c.req.raw);
   try { await next(); }
@@ -488,6 +500,7 @@ app.post("/", async (c) => {
         error: { code: problem.code, message: problem.message, ...(problem.data ? { data: problem.data } : {}) },
       }, problem.status);
     }
+    markModernExchange(c.req.raw, String(method));
   }
 
   const supabase = getSupabase();
@@ -582,6 +595,12 @@ app.post("/", async (c) => {
   }
 
   const anonymousPublic = await isAnonymousPublicRequest(c.req.raw, playbook.id, !privateRowExists);
+  // Shareable only when nothing about the caller can have shaped the answer:
+  // a public playbook, and no credential presented at all.
+  const sharedCacheScope = !privateRowExists
+    && !c.req.raw.headers.has("Authorization")
+    && !c.req.raw.headers.has("X-API-Key");
+  if (modern && sharedCacheScope) setModernCacheScope(c.req.raw, "public");
   logMcpDiscovery(c.req.raw, method, playbook.id, privateActor, rpcParams);
 
   // Handle MCP methods
@@ -603,6 +622,7 @@ app.post("/", async (c) => {
           { name: playbook.name ?? "AgentPlaybooks playbook", version: "1.0.0" },
           {
             instructions: playbook.description ?? undefined,
+            cacheScope: sharedCacheScope ? "public" : "private",
             capabilities: {
               tools: {},
               resources: {},

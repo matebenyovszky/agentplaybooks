@@ -57,14 +57,24 @@ export function resolveAllowedOrigins(
   return hosted;
 }
 
+/**
+ * Whether a browser origin may call this API: one of the configured origins,
+ * or a localhost page while developing. The CORS policy and the MCP transport's
+ * Origin check both read this, so a page that may make a credentialed call is
+ * exactly a page whose MCP request is not refused as a rebinding attempt.
+ */
+export function isAllowedOrigin(origin: string, allowedOrigins = resolveAllowedOrigins()): boolean {
+  if (allowedOrigins.includes(origin)) return true;
+  return process.env.NODE_ENV === "development" && origin.startsWith("http://localhost");
+}
+
 export function createApiApp(basePath?: string) {
   const app = new Hono();
   app.use("*", cors({
     origin: (origin) => {
       const allowedOrigins = resolveAllowedOrigins();
       if (!origin) return allowedOrigins[0];
-      if (allowedOrigins.includes(origin)) return origin;
-      if (process.env.NODE_ENV === "development" && origin.startsWith("http://localhost")) return origin;
+      if (isAllowedOrigin(origin, allowedOrigins)) return origin;
       return null as unknown as string;
     },
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
