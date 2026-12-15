@@ -132,7 +132,8 @@ function describeFetchFailure(server, error) {
     return `${server.label}: its TLS certificate is not trusted (${code}). If the server uses a private CA, set NODE_EXTRA_CA_CERTS to that CA's file in the "env" block of ~/.claude/settings.json and reconnect.`;
   }
   if (error?.name === "TimeoutError") return `${server.label} did not answer in time.`;
-  return `${server.label} could not be reached (${code || (error instanceof Error ? error.message : String(error))}).`;
+  // Only a system error code: a fetch error message can quote header values.
+  return code ? `${server.label} could not be reached (${code}).` : `${server.label} could not be reached.`;
 }
 
 let nextUpstreamId = 1;
@@ -141,6 +142,11 @@ async function post(server, message, timeoutMs) {
   const apiKey = currentKey(server);
   if (!apiKey) {
     throw new UpstreamError(`No key is stored for ${server.baseUrl} any more. Store one with: ${LOGIN} --url=${server.baseUrl}`);
+  }
+  // A key with a control or non-ASCII character makes fetch reject the header,
+  // and its error message quotes the value. Refuse it here in our own words.
+  if (!/^[\x21-\x7e]+$/.test(apiKey)) {
+    throw new UpstreamError(`The key stored for ${server.baseUrl} is not a valid API key. Store it again with: ${LOGIN} --url=${server.baseUrl}`);
   }
   const headers = {
     "content-type": "application/json",

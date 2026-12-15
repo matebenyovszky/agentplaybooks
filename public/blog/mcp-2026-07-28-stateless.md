@@ -47,7 +47,7 @@ capabilities and instructions. In a modern exchange:
 - an unknown resource is reported as `-32602`, as the revision requires;
 - a mismatch between headers and body is `400` with `-32020`, and an unsupported
   version is `400` with `-32022` plus the list of versions to retry with;
-- `ping` and other methods the revision removed get `404` with `-32601`.
+- `ping`, `initialize` and other methods the revision removed get `404` with `-32601`.
 
 The account endpoint still asks for authentication before discovery, because it
 is an OAuth protected resource and a `401` is how an OAuth client learns to sign

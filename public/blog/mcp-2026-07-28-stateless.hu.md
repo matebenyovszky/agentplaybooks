@@ -49,7 +49,7 @@ képességekkel és az utasításokkal. Modern kérésnél:
 - ismeretlen erőforrásra `-32602` jön, ahogy a változat előírja;
 - ha a fejléc és a törzs eltér, `400` és `-32020` a válasz, nem támogatott
   verzióra pedig `400` és `-32022`, az újrapróbálható verziók listájával;
-- a `ping` és a változatból kikerült többi metódus `404`-et és `-32601`-et kap.
+- a `ping`, az `initialize` és a változatból kikerült többi metódus `404`-et és `-32601`-et kap.
 
 A fiókvégpont továbbra is a discovery előtt kér hitelesítést, mert OAuth-tal
 védett erőforrás, és az OAuth-kliens a `401`-ből tudja meg, hogy be kell

@@ -50,7 +50,7 @@ Versionen, Fähigkeiten und Anweisungen. In einem modernen Austausch:
 - führt eine Abweichung zwischen Headern und Body zu `400` mit `-32020`, und eine
   nicht unterstützte Version zu `400` mit `-32022` samt der Liste der Versionen
   für einen neuen Versuch;
-- bekommen `ping` und andere von der Revision entfernte Methoden `404` mit
+- bekommen `ping`, `initialize` und andere von der Revision entfernte Methoden `404` mit
   `-32601`.
 
 Der Konto-Endpunkt verlangt die Authentifizierung weiterhin vor der Discovery,

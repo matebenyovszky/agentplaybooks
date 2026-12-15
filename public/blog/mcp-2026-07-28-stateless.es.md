@@ -49,7 +49,7 @@ admitidas, las capacidades y las instrucciones. En un intercambio moderno:
 - una discrepancia entre cabeceras y cuerpo da `400` con `-32020`, y una versión
   no admitida da `400` con `-32022` junto con la lista de versiones para
   reintentar;
-- `ping` y otros métodos que la revisión eliminó reciben `404` con `-32601`.
+- `ping`, `initialize` y otros métodos que la revisión eliminó reciben `404` con `-32601`.
 
 El endpoint de cuenta sigue pidiendo autenticación antes del discovery, porque
 es un recurso protegido por OAuth y un `401` es la forma en que un cliente OAuth

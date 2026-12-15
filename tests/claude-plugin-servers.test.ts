@@ -287,6 +287,14 @@ describe("Claude plugin: agentplaybooks-servers", () => {
     expect(result.content[0].text).not.toContain("apb_live_wrong");
   });
 
+  it("refuses a malformed stored key without quoting it", async () => {
+    const { client } = await start({ [own.url]: { apiKey: "apb_live_SECRET\u0000tail" } });
+    const result = await client.callTool("get_playbook", { playbook_id: "guid-own" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("not a valid API key");
+    expect(result.content[0].text).not.toContain("SECRET");
+  });
+
   it("stops using a key as soon as it is logged out", async () => {
     const { client, home } = await start(both());
     expect((await client.callTool("get_playbook", { playbook_id: "guid-own" })).isError).toBeUndefined();
