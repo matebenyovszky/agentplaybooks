@@ -147,7 +147,7 @@ la CLI — sin necesidad de servidor OAuth, y con tantos servidores como aquello
 en los que inicies sesión:
 
 ```bash
-npx --yes @agentplaybooks/cli@0.9.0 login --url=https://<your-server>
+npx --yes @agentplaybooks/cli@0.11.1 login --url=https://<your-server>
 ```
 
 La CLI toma la clave de `AGENTPLAYBOOKS_API_KEY`, o te la pide sin mostrar el

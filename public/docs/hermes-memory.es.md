@@ -49,11 +49,11 @@ o actualizarse para ver la nueva entrada.
 
 ### Instalación mediante la CLI de AgentPlaybooks
 
-Instala la CLI 0.8.1 y luego previsualiza y aplica la configuración limitada al
+Instala la CLI 0.11.1 y luego previsualiza y aplica la configuración limitada al
 perfil:
 
 ```bash
-npm install -g @agentplaybooks/cli@0.8.1
+npm install -g @agentplaybooks/cli@0.11.1
 apb memory setup PRIVATE_PLAYBOOK_GUID --target=hermes --profile=work
 apb memory setup PRIVATE_PLAYBOOK_GUID --target=hermes --profile=work --apply
 HERMES_HOME=~/.hermes/profiles/work hermes memory setup

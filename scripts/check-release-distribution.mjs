@@ -142,6 +142,10 @@ check(memoryManifest.includes('name: agentplaybooks-memory'), "Hermes memory ins
 check(memoryManifest.includes('requires_hermes: ">=0.22.4"'), "Hermes memory requires the previous_content contract (0.22.4+).");
 for (const file of [
   "public/docs/hermes-portable-agents.md", "public/docs/hermes-portable-agents.hu.md",
+  "public/docs/hermes-portable-agents.de.md", "public/docs/hermes-portable-agents.es.md",
+  // Copy-paste install and login commands; they drifted to 0.8.1 and 0.9.0 before
+  // these lines were checked.
+  ...["", ".hu", ".de", ".es"].flatMap(lang => [`public/docs/hermes-memory${lang}.md`, `public/docs/claude${lang}.md`]),
   "packages/hermes-portable/agentplaybooks-tools/README.md",
   "packages/hermes-portable/agentplaybooks-tools/skills/agentplaybooks-tools/SKILL.md",
 ]) {

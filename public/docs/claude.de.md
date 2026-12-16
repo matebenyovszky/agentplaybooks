@@ -151,7 +151,7 @@ AgentPlaybooks-Server, für den Sie mit der CLI einen User-API-Key gespeichert
 haben — ohne OAuth-Server und für so viele Server, wie Sie sich anmelden:
 
 ```bash
-npx --yes @agentplaybooks/cli@0.9.0 login --url=https://<your-server>
+npx --yes @agentplaybooks/cli@0.11.1 login --url=https://<your-server>
 ```
 
 Die CLI nimmt den Key aus `AGENTPLAYBOOKS_API_KEY` oder fragt ihn ab, ohne den
