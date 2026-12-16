@@ -9,7 +9,7 @@ author: Mate Benyovszky
 
 Playbooks are rarely built in isolation. A useful agent setup combines domain knowledge, a carefully tuned persona, skills, tools, memory, and working documents—often contributed by more than one person.
 
-AgentPlaybooks now supports **human editor collaboration**. An owner can invite a teammate, the teammate accepts with their own account, and the shared playbook appears directly on their dashboard. No shared passwords, no ownership transfer, and no need to treat an agent API key as a human login.
+AgentPlaybooks now supports **human editor collaboration**. An owner can invite a teammate, the teammate accepts with their own account, and the shared playbook appears directly on their dashboard. No shared passwords, and no need to treat an agent API key as a human login.
 
 ## Why not just share an Admin API key?
 

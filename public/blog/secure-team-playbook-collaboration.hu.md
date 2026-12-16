@@ -9,7 +9,7 @@ author: Mate Benyovszky
 
 Egy jó playbook ritkán készül teljesen egyedül. A használható ügynök-beállításhoz szakterületi tudás, gondosan kialakított persona, skillek, eszközök, memória és munkadokumentumok kellenek — ezekhez pedig gyakran több ember tesz hozzá.
 
-Az AgentPlaybooks mostantól támogatja a **humán szerkesztői együttműködést**. A tulajdonos meghívhat egy csapattagot, aki a saját fiókjával fogadja el a meghívást, majd a megosztott playbook közvetlenül megjelenik a dashboardján. Nincs közös jelszó, nincs ownership-átruházás, és egy agentnek szánt API-kulcsot sem kell emberi belépésként használni.
+Az AgentPlaybooks mostantól támogatja a **humán szerkesztői együttműködést**. A tulajdonos meghívhat egy csapattagot, aki a saját fiókjával fogadja el a meghívást, majd a megosztott playbook közvetlenül megjelenik a dashboardján. Nincs közös jelszó, és egy agentnek szánt API-kulcsot sem kell emberi belépésként használni.
 
 ## Miért ne adjunk át egyszerűen egy Admin API-kulcsot?
 

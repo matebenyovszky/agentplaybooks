@@ -1,13 +1,16 @@
 # Team Collaboration
 
-Playbook owners can invite other signed-in users to edit a playbook without sharing an API key or transferring ownership.
+Playbook owners can invite other signed-in users to edit a playbook without sharing an API key.
 
-The permission model is intentionally small: one immutable owner and two
+The permission model is intentionally small: a primary owner, co-owners, and two
 collaborator roles, **Editor** and **Auditor**. Editors change content.
 Auditors read and export the audit trail and enough playbook metadata to name
 it. Editors may also manage secrets and inspect API-key metadata; auditors
-cannot read secrets or copy playbook content. API-key creation, rotation and
-revocation, sharing, visibility and deletion stay with the owner.
+cannot read secrets or copy playbook content. Co-owners hold every owner right:
+API keys, collaborators, visibility, audit and deletion. API-key creation, rotation and
+revocation, sharing, visibility and deletion stay with the owners. Any owner can
+promote an accepted co-owner to primary owner. An ownership transfer writes a
+`playbook.transfer` audit event.
 
 ## Share a playbook
 
@@ -37,7 +40,7 @@ Each playbook can have at most 25 active editors and pending invitations in tota
 | View or manage secrets | Yes | Yes | No |
 | Delete the playbook | Yes | No | No |
 
-Ownership always remains with the original owner.
+Co-owners hold every owner right. Any owner can promote an accepted co-owner to primary owner. An ownership transfer writes a `playbook.transfer` audit event.
 
 An editor can also use their own account-level User API Key to automate the content operations that their account is allowed to perform. The same owner-only boundaries still apply. A playbook-scoped API key remains a separate machine credential and does not create collaborator membership.
 
@@ -66,6 +69,7 @@ The dashboard uses session-authenticated endpoints. Collaboration management is 
 | `GET` | `/api/playbooks/:id/collaborators` | Owner | List editors and pending or expired invitations |
 | `POST` | `/api/playbooks/:id/collaborators` | Owner | Create a one-time invitation |
 | `DELETE` | `/api/playbooks/:id/collaborators/:collaboratorId` | Owner | Remove an editor or revoke an invitation |
+| `POST` | `/api/playbooks/:id/ownership` | Owner | Promote an accepted co-owner to primary owner |
 | `GET` | `/api/collaboration-invites/:token` | Anyone with link | Preview a valid invitation |
 | `POST` | `/api/collaboration-invites/:token` | Signed-in recipient | Accept the invitation |
 

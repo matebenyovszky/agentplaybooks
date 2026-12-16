@@ -9,7 +9,7 @@ author: Mate Benyovszky
 
 Un buen playbook rara vez se crea en solitario. Una configuración de agente útil combina conocimiento especializado, una persona cuidadosamente ajustada, skills, herramientas, memoria y documentos de trabajo, a menudo con aportaciones de varias personas.
 
-AgentPlaybooks ahora admite la **colaboración con editores humanos**. El propietario invita a un compañero, este acepta con su propia cuenta y el playbook compartido aparece directamente en su panel. Sin contraseñas compartidas, sin transferir la propiedad y sin usar una clave API de agente como inicio de sesión humano.
+AgentPlaybooks ahora admite la **colaboración con editores humanos**. El propietario invita a un compañero, este acepta con su propia cuenta y el playbook compartido aparece directamente en su panel. Sin contraseñas compartidas y sin usar una clave API de agente como inicio de sesión humano.
 
 ## ¿Por qué no compartir una clave API de Admin?
 
