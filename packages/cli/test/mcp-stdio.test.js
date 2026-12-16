@@ -116,3 +116,21 @@ test("modern ping is answered locally as removed", async () => {
   const relay = createMcpRelay({ url, env, fetchImpl: async () => { throw new Error("unexpected HTTP"); } });
   assert.equal((await relay(modernRequest("ping"))).error.code, -32601);
 });
+
+test("subscriptions/listen SSE is emitted as stdio JSON-RPC messages in order", async () => {
+  const relay = createMcpRelay({ url, env, fetchImpl: async () => new Response(
+    [
+      `data: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { notifications: { toolsListChanged: true } } })}\r\n\r\n`,
+      `data: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed", params: { _meta: { "io.modelcontextprotocol/subscriptionId": 1 } } })}\r\n\r\n`,
+      `data: ${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { resultType: "complete" } })}\r\n\r\n`,
+    ].join(""),
+    { headers: { "Content-Type": "text/event-stream" } },
+  ) });
+  const seen = [];
+  const last = await relay(modernRequest("subscriptions/listen", { notifications: { toolsListChanged: true } }), (message) => seen.push(message));
+  assert.equal(last, null);
+  assert.equal(seen.length, 3);
+  assert.equal(seen[0].method, "notifications/subscriptions/acknowledged");
+  assert.equal(seen[1].method, "notifications/tools/list_changed");
+  assert.equal(seen[2].result.resultType, "complete");
+});

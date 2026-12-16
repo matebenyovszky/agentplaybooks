@@ -215,12 +215,13 @@ function withoutProtocolMeta(params) {
 }
 
 function modernParams(params) {
+  const inbound = params?._meta?.[`${META}clientCapabilities`];
   return {
     ...(params ?? {}),
     _meta: {
       ...(params?._meta ?? {}),
       [`${META}protocolVersion`]: MODERN_VERSION,
-      [`${META}clientCapabilities`]: {},
+      [`${META}clientCapabilities`]: inbound && typeof inbound === "object" && !Array.isArray(inbound) ? inbound : {},
       [`${META}clientInfo`]: { name: "agentplaybooks-servers", version: VERSION },
     },
   };
@@ -489,9 +490,76 @@ function modernResult(method, result) {
   };
 }
 
+const listens = new Map();
+
+function listenBudgetMs() {
+  const configured = Number(process.env.MCP_LISTEN_MAX_MS);
+  if (Number.isFinite(configured) && configured > 0) return Math.min(Math.max(configured, 20), 60_000);
+  return 20_000;
+}
+
+function listenIntervalMs() {
+  const configured = Number(process.env.MCP_LISTEN_INTERVAL_MS);
+  if (Number.isFinite(configured) && configured > 0) return Math.min(Math.max(configured, 10), 5_000);
+  return 1_000;
+}
+
+async function listen(id, params) {
+  const notifications = params?.notifications && typeof params.notifications === "object" ? params.notifications : null;
+  if (!notifications) {
+    send({ jsonrpc: "2.0", id, error: { code: -32602, message: "notifications is required" } });
+    return;
+  }
+  const honored = {};
+  if (notifications.toolsListChanged === true) honored.toolsListChanged = true;
+  const controller = new AbortController();
+  listens.set(id, controller);
+  send({
+    jsonrpc: "2.0",
+    method: "notifications/subscriptions/acknowledged",
+    params: { _meta: { [`${META}subscriptionId`]: id }, notifications: honored },
+  });
+  const fingerprint = async () => JSON.stringify((await listTools()).map((tool) => tool.name));
+  let previous = honored.toolsListChanged ? await fingerprint() : "";
+  const started = Date.now();
+  try {
+    while (!controller.signal.aborted && Date.now() - started < listenBudgetMs()) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, listenIntervalMs());
+        controller.signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      if (controller.signal.aborted) break;
+      if (!honored.toolsListChanged) continue;
+      const next = await fingerprint();
+      if (next !== previous) {
+        send({
+          jsonrpc: "2.0",
+          method: "notifications/tools/list_changed",
+          params: { _meta: { [`${META}subscriptionId`]: id } },
+        });
+        previous = next;
+      }
+    }
+    if (!controller.signal.aborted) {
+      send({
+        jsonrpc: "2.0",
+        id,
+        result: { resultType: "complete", _meta: { [`${META}subscriptionId`]: id } },
+      });
+    }
+  } finally {
+    listens.delete(id);
+  }
+}
+
 async function handle(message) {
   const { id, method, params } = message;
-  if (id === undefined || id === null) return; // notifications: nothing to answer
+  if (id === undefined || id === null) {
+    if (method === "notifications/cancelled" && params && Object.hasOwn(params, "requestId")) {
+      listens.get(params.requestId)?.abort();
+    }
+    return;
+  }
   const modern = method === "server/discover" || typeof params?._meta?.[`${META}protocolVersion`] === "string";
   if (modern) {
     const problem = modernProblem(method, params);
@@ -505,7 +573,7 @@ async function handle(message) {
         case "server/discover":
           result = {
             supportedVersions: SUPPORTED_VERSIONS,
-            capabilities: { tools: {} },
+            capabilities: { tools: { listChanged: true } },
             instructions: instructions(),
             _meta: { [`${META}serverInfo`]: { name: "agentplaybooks-servers", title: "AgentPlaybooks servers", version: VERSION } },
           };
@@ -516,6 +584,9 @@ async function handle(message) {
         case "tools/call":
           result = await callTool(params);
           break;
+        case "subscriptions/listen":
+          await listen(id, params);
+          return;
         default:
           // ping and initialize included: the stateless revision has neither.
           send({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });

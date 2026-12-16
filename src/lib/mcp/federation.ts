@@ -58,6 +58,14 @@ export type FederationOptions = {
   fetch?: typeof globalThis.fetch;
   secrets?: FederatedSecrets;
   audit?: (event: FederationAuditEvent) => void | Promise<void>;
+  /**
+   * Capabilities of the inbound MCP client, forwarded so an upstream that
+   * speaks MRTR can elicit. Empty means we must not send inputRequests.
+   */
+  clientCapabilities?: unknown;
+  /** Echoed on a tools/call retry after an InputRequiredResult. */
+  inputResponses?: unknown;
+  requestState?: unknown;
 };
 
 type JsonRpcResponse<T> = {
@@ -133,14 +141,17 @@ function mirroredName(method: string, params: Record<string, unknown>): string |
   return undefined;
 }
 
-function modernParams(params: Record<string, unknown>, version: string) {
+function modernParams(params: Record<string, unknown>, version: string, clientCapabilities?: unknown) {
+  const capabilities = clientCapabilities && typeof clientCapabilities === "object" && !Array.isArray(clientCapabilities)
+    ? clientCapabilities
+    : {};
   return {
     ...params,
     _meta: {
       ...(params._meta as Record<string, unknown> | undefined),
       [`${META_PREFIX}protocolVersion`]: version,
       [`${META_PREFIX}clientInfo`]: { name: "AgentPlaybooks Federation", version: "1.0.0" },
-      [`${META_PREFIX}clientCapabilities`]: {},
+      [`${META_PREFIX}clientCapabilities`]: capabilities,
     },
   };
 }
@@ -298,8 +309,11 @@ export async function callFederatedTool(
   if (options.readOnly && (tool.annotations?.readOnlyHint !== true || tool.annotations?.destructiveHint === true)) {
     throw new FederationError("Authentication required: this tool is not a public read-only tool", "READ_ONLY_REQUIRED", 403);
   }
+  const params: Record<string, unknown> = { name: tool.originalName, arguments: args };
+  if (options.inputResponses) params.inputResponses = options.inputResponses;
+  if (typeof options.requestState === "string" && options.requestState) params.requestState = options.requestState;
   return audited(server, "tools/call", tool.originalName, options, () =>
-    mcpRequest(server, "tools/call", { name: tool.originalName, arguments: args }, options),
+    mcpRequest(server, "tools/call", params, options),
   );
 }
 
@@ -403,7 +417,7 @@ async function sendModernRpc<T>(
       jsonrpc: "2.0",
       id: crypto.randomUUID(),
       method,
-      params: modernParams(params, version),
+      params: modernParams(params, version, options.clientCapabilities),
     }),
   }, config.timeout_ms, options.fetch);
 

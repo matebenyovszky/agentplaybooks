@@ -1,0 +1,203 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as playbookPost } from "@/app/api/mcp/[guid]/route";
+import { POST as managePost } from "@/app/api/mcp/manage/route";
+import { getSupabase, getServiceSupabase } from "@/app/api/_shared/supabase";
+import { getAuthenticatedUser, validateUserApiKey } from "@/app/api/_shared/auth";
+import { parseSseJson, SUBSCRIPTION_ID_META } from "@/app/api/_shared/mcp-subscriptions";
+
+vi.mock("@/app/api/_shared/supabase", () => ({ getSupabase: vi.fn(), getServiceSupabase: vi.fn() }));
+vi.mock("@/app/api/_shared/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/api/_shared/auth")>();
+  return { ...actual, getAuthenticatedUser: vi.fn(), validateUserApiKey: vi.fn() };
+});
+
+const VERSION = "2026-07-28";
+const playbook = { id: "pb-1", name: "Review", description: "Review code", user_id: "user-id" };
+
+function chain(data: unknown = []) {
+  const builder: Record<string, unknown> = {
+    select() { return this; },
+    eq() { return this; },
+    in() { return this; },
+    is() { return this; },
+    limit() { return this; },
+    order() { return this; },
+    range() { return this; },
+    async maybeSingle() { return { data: playbook, error: null }; },
+    async single() { return { data: playbook, error: null }; },
+    then(resolve: (value: unknown) => void) { resolve({ data, error: null }); },
+  };
+  return builder;
+}
+
+function supabase() {
+  return { from: () => chain() };
+}
+
+const userKey = {
+  id: "user-key-id",
+  user_id: "user-id",
+  key_hash: "hash",
+  key_prefix: "apb_live_test",
+  name: "test",
+  permissions: ["full"],
+  is_active: true,
+  expires_at: null,
+  last_used_at: null,
+  created_at: "2026-01-01T00:00:00.000Z",
+};
+
+function modern(url: string, method: string, params: Record<string, unknown>, extraMeta: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
+  const name = (method === "resources/read" ? params.uri : params.name) as string | undefined;
+  return new Request(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "MCP-Protocol-Version": VERSION,
+      "Mcp-Method": method,
+      ...(name ? { "Mcp-Name": name } : {}),
+      ...headers,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": VERSION,
+          "io.modelcontextprotocol/clientCapabilities": extraMeta.clientCapabilities ?? {},
+          ...extraMeta,
+        },
+      },
+    }),
+  });
+}
+
+function legacy(url: string, method: string, params: Record<string, unknown> = {}) {
+  return new Request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+}
+
+beforeEach(() => {
+  vi.mocked(getSupabase).mockReturnValue(supabase() as never);
+  vi.mocked(getServiceSupabase).mockReturnValue(supabase() as never);
+  vi.mocked(validateUserApiKey).mockResolvedValue(userKey as never);
+  vi.mocked(getAuthenticatedUser).mockResolvedValue(null);
+  vi.stubEnv("MCP_LISTEN_MAX_MS", "40");
+  vi.stubEnv("MCP_LISTEN_INTERVAL_MS", "15");
+});
+
+describe("playbook endpoint: MRTR and listen, both eras", () => {
+  it("elicits a missing required argument in the modern era, then completes on retry", async () => {
+    const asked = await playbookPost(modern(
+      "http://localhost/api/mcp/review-guid",
+      "tools/call",
+      { name: "get_skill", arguments: {} },
+      { clientCapabilities: { elicitation: {} } },
+    ));
+    const first = await asked.json();
+    expect(first.result.resultType).toBe("input_required");
+    expect(first.result.inputRequests.fields.params.requestedSchema.required).toContain("skill_id");
+    expect(first.result.requestState).toMatch(/^v1\./);
+
+    const retry = await playbookPost(modern(
+      "http://localhost/api/mcp/review-guid",
+      "tools/call",
+      {
+        name: "get_skill",
+        arguments: {},
+        requestState: first.result.requestState,
+        inputResponses: { fields: { action: "accept", content: { skill_id: "skill-1" } } },
+      },
+      { clientCapabilities: { elicitation: {} } },
+    ));
+    const second = await retry.json();
+    // The skill itself is absent in this fixture; the point is we left the
+    // elicitation path and executed the tool (invalid params / not found), not
+    // another input_required.
+    expect(second.result?.resultType).not.toBe("input_required");
+    expect(second.error?.code === -32602 || second.error?.code === -32000 || second.result).toBeTruthy();
+  });
+
+  it("keeps the handshake-era error for a missing argument", async () => {
+    const response = await playbookPost(legacy(
+      "http://localhost/api/mcp/review-guid",
+      "tools/call",
+      { name: "get_skill", arguments: {} },
+    ));
+    const body = await response.json();
+    expect(body.result).toBeUndefined();
+    expect(body.error).toBeDefined();
+    expect(body.result?.resultType).toBeUndefined();
+  });
+
+  it("opens a modern listen stream with an ack and a graceful complete", async () => {
+    const response = await playbookPost(modern(
+      "http://localhost/api/mcp/review-guid",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true, promptsListChanged: true } },
+    ));
+    expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+    const messages = parseSseJson(await response.text()) as Array<{ method?: string; params?: { notifications?: Record<string, unknown>; _meta?: Record<string, unknown> }; result?: { resultType?: string } }>;
+    expect(messages[0]?.method).toBe("notifications/subscriptions/acknowledged");
+    expect(messages[0]?.params?.notifications).toEqual({ toolsListChanged: true });
+    expect(messages[0]?.params?._meta?.[SUBSCRIPTION_ID_META]).toBe(1);
+    expect(messages.at(-1)?.result?.resultType).toBe("complete");
+  });
+
+  it("does not pretend listen exists in the handshake era", async () => {
+    const response = await playbookPost(legacy(
+      "http://localhost/api/mcp/review-guid",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true } },
+    ));
+    expect(response.status).toBe(200);
+    expect((await response.json()).error.code).toBe(-32601);
+  });
+});
+
+describe("account endpoint: MRTR and listen, both eras", () => {
+  it("elicits a missing playbook name in the modern era and still errors in the handshake era", async () => {
+    const asked = await managePost(modern(
+      "http://localhost/api/mcp/manage",
+      "tools/call",
+      { name: "create_playbook", arguments: {} },
+      { clientCapabilities: { elicitation: {} } },
+    ));
+    const first = await asked.json();
+    expect(first.result.resultType).toBe("input_required");
+    expect(first.result.inputRequests.fields.params.requestedSchema.required).toEqual(["name"]);
+
+    const legacyMissing = await managePost(legacy(
+      "http://localhost/api/mcp/manage",
+      "tools/call",
+      { name: "create_playbook", arguments: {} },
+    ));
+    const body = await legacyMissing.json();
+    expect(body.error.message).toMatch(/name is required/i);
+    expect(body.result).toBeUndefined();
+  });
+
+  it("opens a modern listen stream and refuses it in the handshake era", async () => {
+    const modernListen = await managePost(modern(
+      "http://localhost/api/mcp/manage",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true, resourcesListChanged: true } },
+    ));
+    expect(modernListen.headers.get("Content-Type")).toContain("text/event-stream");
+    const messages = parseSseJson(await modernListen.text()) as Array<{ params?: { notifications?: Record<string, unknown> } }>;
+    expect(messages[0]?.params?.notifications).toEqual({ toolsListChanged: true });
+
+    const handshake = await managePost(legacy(
+      "http://localhost/api/mcp/manage",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true } },
+    ));
+    expect(handshake.status).toBe(200);
+    expect((await handshake.json()).error.code).toBe(-32601);
+  });
+});

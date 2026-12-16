@@ -330,7 +330,7 @@ describe("management MCP endpoint in the 2026-07-28 era", () => {
     const { result } = await response.json();
 
     expect(response.status).toBe(200);
-    expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", capabilities: { tools: {} } });
+    expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", capabilities: { tools: { listChanged: true } } });
     expect(result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("agentplaybooks-management");
     expect(result.instructions).toContain("playbook");
   });

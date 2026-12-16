@@ -1,6 +1,6 @@
 # Serving both MCP eras
 
-Status: phases 0-2 done, phase 1 completed on both endpoints and the CLI relay (2026-12); phase 3 unscheduled
+Status: phases 0-3 done on both endpoints, the CLI relay and the Claude plugin bridge (2026-12). Cross-isolate listen fan-out (Durable Objects) is a remaining infra decision.
 
 ## What happened
 
@@ -67,14 +67,17 @@ Mandatory, and mostly envelope work rather than new features:
 - `GET`/`DELETE` on the endpoint: `405`. `Mcp-Session-Id` and `Last-Event-ID`:
   ignore. (The 405 for GET already landed.)
 
-Not required for us, and deliberately out of scope until something needs them:
+Phase 3 now implements the two remaining 2026-07-28 surfaces. Per-request
+progress SSE is still out of scope: ordinary RPCs stay a single JSON object.
 
-- **MRTR** (server→client input embedded in results) — only for sampling,
-  elicitation and roots, none of which we ask for.
-- **`subscriptions/listen`** — only for pushing change notifications. Nothing
-  here changes under the client's feet today.
-- **Per-request SSE streams** — a server MAY answer a request with plain JSON,
-  which is what we do and will keep doing until there is progress to report.
+- **MRTR** — modern `tools/call` may return `resultType: "input_required"` when
+  the client declared form elicitation and a required primitive argument is
+  missing. State rides in an HMAC-protected `requestState` continuation token
+  (HKDF of `SECRETS_ENCRYPTION_KEY`); nothing is stored on the Worker.
+- **`subscriptions/listen`** — a POST SSE stream: ack, opted-in list/resource
+  notifications, then a graceful complete. Production Workers poll inside the
+  request budget (~20s) and close. Self-hosted Node can wake from an in-process
+  bus. Durable Objects are not bound; that is a Mate decision.
 
 ## Phases
 
@@ -125,8 +128,15 @@ giving up. The connection test reports which era answered, so "reached, legacy"
 shows up as the warning it is — that upstream breaks when it drops the
 handshake.
 
-**Phase 3 — the optional surface**, if and when we need it: `subscriptions/listen`
-for change notifications, MRTR if a tool ever needs to ask the user something.
+**Phase 3 — MRTR and `subscriptions/listen` (done, with an infra seam).** Both
+MCP endpoints advertise `tools.listChanged` (playbook also `resources.listChanged`
+and `resources.subscribe`) on modern `server/discover` only — handshake
+initialize is unchanged, because we still do not implement GET-SSE or
+`resources/subscribe`. Listen is poll-based; `MCP_SUBSCRIBE_BACKEND=durable-object`
+is accepted and currently falls back to poll. The CLI stdio relay streams SSE
+events as stdio JSON-RPC messages. Federation forwards `inputResponses`,
+`requestState` and inbound `clientCapabilities` on `tools/call`, and does not
+open listen streams to upstreams.
 
 ## The rule this leaves behind
 

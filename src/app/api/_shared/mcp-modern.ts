@@ -223,7 +223,9 @@ export function finishModernPayload(payload: unknown, exchange: ModernExchange):
   if (message.result && typeof message.result === "object" && !Array.isArray(message.result)) {
     const result = message.result as Record<string, unknown>;
     const finished: Record<string, unknown> = { resultType: "complete", ...result };
-    if (CACHEABLE_METHODS.has(exchange.method)) {
+    // Interim MRTR results are not cacheable: they are a prompt for this
+    // request, not a representation of a list or resource.
+    if (CACHEABLE_METHODS.has(exchange.method) && finished.resultType !== "input_required") {
       if (finished.ttlMs === undefined) finished.ttlMs = 0;
       if (finished.cacheScope === undefined) finished.cacheScope = exchange.cacheScope;
     }

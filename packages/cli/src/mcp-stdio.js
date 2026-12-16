@@ -77,7 +77,7 @@ export function createMcpRelay({ url, keyEnvVar = "AGENTPLAYBOOKS_API_KEY", keyH
   }
   if (!/^[A-Z_][A-Z0-9_]*$/.test(keyEnvVar) || !["X-API-Key", "Authorization"].includes(keyHeader)) throw new Error("Invalid credential reference or header.");
   let session, protocol;
-  return async message => {
+  return async (message, emit) => {
     const hasId = Object.hasOwn(message ?? {}, "id");
     const id = hasId ? message.id : null;
     const error = (code, text) => ({ jsonrpc: "2.0", id, error: { code, message: text } });
@@ -95,11 +95,11 @@ export function createMcpRelay({ url, keyEnvVar = "AGENTPLAYBOOKS_API_KEY", keyH
       let authorization;
       try { authorization = await credential(); }
       catch (failure) { return hasId ? error(-32001, failure instanceof Error ? failure.message : "Sign-in required.") : null; }
-      headers = { "Content-Type": "application/json", Accept: "application/json", Authorization: authorization };
+      headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: authorization };
     } else {
       const key = env[keyEnvVar];
       if (!key) return hasId ? error(-32001, `Configure ${keyEnvVar} in the selected profile's secret environment.`) : null;
-      headers = { "Content-Type": "application/json", Accept: "application/json", [keyHeader]: key };
+      headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream", [keyHeader]: key };
     }
     if (modern) {
       // Stateless: version and method travel with every request, mirrored from
@@ -130,6 +130,8 @@ export function createMcpRelay({ url, keyEnvVar = "AGENTPLAYBOOKS_API_KEY", keyH
       }
       if (!modern) session = response.headers.get("mcp-session-id") ?? session;
       if (!hasId) { await response.body?.cancel(); return null; }
+      const sse = (response.headers.get("content-type") || "").includes("text/event-stream");
+      if (sse) return readSse(response.body, id, emit);
       const reader = response.body.getReader();
       const chunks = []; let size = 0;
       try {
@@ -144,12 +146,49 @@ export function createMcpRelay({ url, keyEnvVar = "AGENTPLAYBOOKS_API_KEY", keyH
       const result = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (result.jsonrpc !== "2.0" || result.id !== id || !("result" in result || "error" in result)) throw new Error("Invalid response");
       if (message.method === "initialize" && result.result?.protocolVersion) protocol = result.result.protocolVersion;
+      if (emit) { emit(result); return null; }
       return result;
     } catch {
       // Neither remote error bodies nor fetch exceptions may echo credentials.
       return hasId ? error(-32000, "AgentPlaybooks connection failed or returned an invalid response; no automatic retry was made.") : null;
     }
   };
+}
+
+/**
+ * Streamable HTTP SSE: each `data:` payload is one JSON-RPC message. Notifications
+ * (ack, list_changed) have no `id`; the listen result does. `emit` writes them
+ * to stdio as they arrive so a `subscriptions/listen` is not buffered until close.
+ */
+async function readSse(body, id, emit) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let size = 0;
+  let last = null;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (value) {
+        size += value.byteLength;
+        if (size > MAX_RESPONSE_BYTES) throw new Error("Response too large");
+        buffer += decoder.decode(value, { stream: !done });
+      }
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = done ? "" : events.pop();
+      for (const event of events) {
+        const data = event.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join("\n");
+        if (!data || data === "[DONE]") continue;
+        const parsed = JSON.parse(data);
+        if (emit) emit(parsed);
+        if (parsed && parsed.jsonrpc === "2.0" && parsed.id === id) last = parsed;
+      }
+      if (done) break;
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  if (emit) return null;
+  if (!last || !("result" in last || "error" in last)) throw new Error("Invalid response");
+  return last;
 }
 
 export async function runMcpStdio(options = {}) {
@@ -169,7 +208,7 @@ export async function runMcpStdio(options = {}) {
         if (Object.hasOwn(message ?? {}, "id")) send({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: "Too many concurrent requests." } });
         continue;
       }
-      const task = relay(message).then(send).finally(() => pending.delete(task));
+      const task = relay(message, send).then(leftover => { if (leftover) send(leftover); }).finally(() => pending.delete(task));
       pending.add(task);
     }
   } finally {
