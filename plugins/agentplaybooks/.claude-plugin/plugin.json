@@ -10,7 +10,7 @@
   "homepage": "https://agentplaybooks.ai/docs/claude",
   "repository": "https://github.com/matebenyovszky/agentplaybooks",
   "license": "MIT",
-  "icon": "./assets/icon.svg",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://agentplaybooks.ai/docs/claude",
   "supportUrl": "https://github.com/matebenyovszky/agentplaybooks/issues",
   "privacyPolicyUrl": "https://agentplaybooks.ai/privacy",

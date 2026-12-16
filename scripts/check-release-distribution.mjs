@@ -68,8 +68,21 @@ check(webIcon === pluginIcon, "Plugin logo differs from the website logo.");
 const claudePluginIcon = (await read("plugins/agentplaybooks/assets/icon.svg")).replace(/\r\n/g, "\n");
 check(webIcon === claudePluginIcon, "Claude plugin icon differs from the website logo.");
 const claudePlugin = await json("plugins/agentplaybooks/.claude-plugin/plugin.json");
-for (const [name, manifest] of [["Claude plugin", claudePlugin], ["CLI Claude plugin", variants[1]]]) {
-  check(manifest.icon === "./assets/icon.svg", `${name} must declare its icon for the plugin directory.`);
+// Claude's plugin listing takes a square PNG or JPEG, 512–2048 px a side and
+// under 2 MB, and refuses SVG: an SVG icon shows the generic placeholder on
+// claude.ai. scripts/render-plugin-icon.mjs renders it from public/icon.svg.
+const pngSize = bytes => bytes.length >= 24 && bytes.toString("latin1", 1, 4) === "PNG"
+  ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+  : null;
+for (const [name, folder, manifest] of [
+  ["Claude plugin", "plugins/agentplaybooks", claudePlugin],
+  ["CLI Claude plugin", "packages/cli", variants[1]],
+]) {
+  check(manifest.icon === "./.claude-plugin/icon.png", `${name} must declare its PNG icon for the plugin directory.`);
+  const icon = await readFile(resolve(root, folder, ".claude-plugin/icon.png")).catch(() => null);
+  const size = icon && pngSize(icon);
+  check(Boolean(size) && size.width === size.height && size.width >= 512 && size.width <= 2048 && icon.length < 2 * 1024 * 1024,
+    `${name} icon must be a square PNG of 512–2048 px under 2 MB; run node scripts/render-plugin-icon.mjs.`);
   check(manifest.privacyPolicyUrl === "https://agentplaybooks.ai/privacy" && manifest.termsOfServiceUrl === "https://agentplaybooks.ai/terms",
     `${name} must link the privacy policy and terms; the directory requires them for a remote MCP server.`);
 }

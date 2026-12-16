@@ -50,3 +50,15 @@ convert -background none -resize 512x512 public/icon.svg public/icons/icon-512.p
 Modern browsers support SVG favicons, so the SVG files will work for most users.
 PNG fallbacks are only needed for older browsers and some social media platforms.
 
+
+## Claude plugin icon
+
+Claude's plugin listing accepts only a square PNG or JPEG (512–2048 px, under
+2 MB) — not SVG. Both Claude plugin manifests point at `.claude-plugin/icon.png`,
+rendered from `public/icon.svg`:
+
+```bash
+node scripts/render-plugin-icon.mjs
+```
+
+`npm run release:check` fails if either icon is missing or out of bounds.
