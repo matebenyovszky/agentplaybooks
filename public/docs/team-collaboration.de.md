@@ -1,13 +1,16 @@
 # Zusammenarbeit im Team
 
-Playbook-Eigentümer können andere angemeldete Benutzer einladen, ein Playbook zu bearbeiten, ohne einen API-Key zu teilen oder die Eigentümerschaft zu übertragen.
+Playbook-Eigentümer können andere angemeldete Benutzer einladen, ein Playbook zu bearbeiten, ohne einen API-Key zu teilen.
 
-Das Berechtigungsmodell ist bewusst klein gehalten: ein unveränderlicher Eigentümer und zwei
+Das Berechtigungsmodell ist bewusst klein gehalten: ein primärer Eigentümer, Miteigentümer und zwei
 Rollen für Mitwirkende, **Editor** und **Auditor**. Editoren ändern Inhalte.
 Auditoren lesen und exportieren den Audit-Trail sowie gerade so viele Playbook-Metadaten, dass sie
 es benennen können. Editoren dürfen außerdem Secrets verwalten und API-Key-Metadaten einsehen; Auditoren
-können weder Secrets lesen noch Playbook-Inhalte kopieren. Das Erstellen, Rotieren und
-Widerrufen von API-Keys, das Teilen, die Sichtbarkeit und das Löschen bleiben dem Eigentümer vorbehalten.
+können weder Secrets lesen noch Playbook-Inhalte kopieren. Miteigentümer haben jedes Eigentümerrecht:
+API-Keys, Mitwirkende, Sichtbarkeit, Audit und Löschen. Das Erstellen, Rotieren und
+Widerrufen von API-Keys, das Teilen, die Sichtbarkeit und das Löschen bleiben den Eigentümern vorbehalten.
+Jeder Eigentümer kann einen angenommenen Miteigentümer zum primären Eigentümer machen. Eine Übertragung
+der Eigentümerschaft schreibt ein `playbook.transfer`-Audit-Ereignis.
 
 ## Ein Playbook teilen
 
@@ -37,7 +40,7 @@ Jedes Playbook kann insgesamt höchstens 25 aktive Editoren und ausstehende Einl
 | Secrets ansehen oder verwalten | Ja | Ja | Nein |
 | Das Playbook löschen | Ja | Nein | Nein |
 
-Die Eigentümerschaft verbleibt immer beim ursprünglichen Eigentümer.
+Miteigentümer haben jedes Eigentümerrecht. Jeder Eigentümer kann einen angenommenen Miteigentümer zum primären Eigentümer machen. Die Übertragung schreibt ein `playbook.transfer`-Audit-Ereignis.
 
 Ein Editor kann außerdem seinen eigenen User API Key auf Kontoebene verwenden, um die Inhaltsoperationen zu automatisieren, die seinem Konto erlaubt sind. Dieselben Grenzen, die nur für den Eigentümer gelten, bleiben bestehen. Ein auf das Playbook beschränkter API-Key bleibt eine separate Maschinen-Zugangsberechtigung und begründet keine Mitgliedschaft als mitwirkende Person.
 
@@ -66,6 +69,7 @@ Das Dashboard verwendet sitzungsauthentifizierte Endpunkte. Die Verwaltung der Z
 | `GET` | `/api/playbooks/:id/collaborators` | Eigentümer | Editoren sowie ausstehende oder abgelaufene Einladungen auflisten |
 | `POST` | `/api/playbooks/:id/collaborators` | Eigentümer | Eine einmalige Einladung erstellen |
 | `DELETE` | `/api/playbooks/:id/collaborators/:collaboratorId` | Eigentümer | Einen Editor entfernen oder eine Einladung widerrufen |
+| `POST` | `/api/playbooks/:id/ownership` | Eigentümer | Einen angenommenen Miteigentümer zum primären Eigentümer machen |
 | `GET` | `/api/collaboration-invites/:token` | Jeder mit dem Link | Vorschau einer gültigen Einladung |
 | `POST` | `/api/collaboration-invites/:token` | Angemeldete empfangende Person | Die Einladung annehmen |
 
