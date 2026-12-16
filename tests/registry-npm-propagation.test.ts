@@ -22,10 +22,10 @@ describe("npm propagation before registry publication", () => {
     expect(sleep).toHaveBeenCalledWith(expect.any(Function), 10000);
   });
 
-  it("fails after six unsuccessful reads", async () => {
+  it("fails after five minutes of unsuccessful reads", async () => {
     const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 404 })));
     await expect(run(fetch)).rejects.toThrow("HTTP 404");
-    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(fetch).toHaveBeenCalledTimes(30);
   });
 
   it("does not retry an authorization failure", async () => {

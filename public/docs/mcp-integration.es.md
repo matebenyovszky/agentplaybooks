@@ -425,6 +425,44 @@ Cada playbook expone estos recursos:
 
 El endpoint MCP admite JSON-RPC 2.0 estándar:
 
+### Versiones del protocolo
+
+Los dos endpoints – el de un playbook (`/api/mcp/<guid>`) y el de la cuenta
+(`/api/mcp/manage`) – atienden todas las revisiones de MCP desde `2024-11-05`
+hasta `2026-07-28` en la misma URL. Eligen el protocolo según cómo abre la
+conexión el cliente:
+
+- **`2026-07-28` (sin estado).** Sin handshake y sin sesión. Cada petición lleva
+  `_meta["io.modelcontextprotocol/protocolVersion"]` y
+  `_meta["io.modelcontextprotocol/clientCapabilities"]`, repetidos en las
+  cabeceras `MCP-Protocol-Version`, `Mcp-Method` y (en `tools/call` y
+  `resources/read`) `Mcp-Name`. Empieza con `server/discover` para leer las
+  versiones admitidas, las capacidades y las instrucciones. Todo resultado lleva
+  `resultType`, y los resultados de listado y lectura llevan además `ttlMs` y
+  `cacheScope`.
+- **`2025-11-25` y anteriores.** La conexión se abre con `initialize`, como se
+  describe abajo.
+
+Una petición desde una página de navegador de otro sitio se rechaza con `403`.
+Los clientes que se ejecutan en un servidor, como conectores, CLIs y pasarelas,
+no envían cabecera `Origin` y no se ven afectados. Una instancia autoalojada
+enumera sus propios orígenes web en `ALLOWED_ORIGINS`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "server/discover",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { "name": "my-client", "version": "1.0.0" }
+    }
+  }
+}
+```
+
 ### Inicializar
 
 ```json

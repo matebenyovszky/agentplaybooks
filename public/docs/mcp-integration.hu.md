@@ -426,6 +426,44 @@ Minden playbook a következő erőforrásokat biztosítja:
 
 Az MCP-végpont a szabványos JSON-RPC 2.0-t támogatja:
 
+### Protokollverziók
+
+Mindkét végpont – egy playbooké (`/api/mcp/<guid>`) és a fióké
+(`/api/mcp/manage`) – a `2024-11-05`-től a `2026-07-28`-ig minden MCP-változatot
+kiszolgál, ugyanazon az URL-en. A protokollt abból választják ki, ahogyan a
+kliens a kapcsolatot megnyitja:
+
+- **`2026-07-28` (állapotmentes).** Nincs kézfogás és nincs session. Minden kérés
+  maga hozza a `_meta["io.modelcontextprotocol/protocolVersion"]` és a
+  `_meta["io.modelcontextprotocol/clientCapabilities"]` mezőt, és ezeket az
+  `MCP-Protocol-Version`, az `Mcp-Method` és (a `tools/call`, illetve
+  `resources/read` hívásnál) az `Mcp-Name` fejléc megismétli. Kezdd a
+  `server/discover` hívással: ez megadja a támogatott verziókat, a képességeket
+  és az utasításokat. Minden eredményben ott a `resultType`, a listázó és olvasó
+  eredményekben pedig a `ttlMs` és a `cacheScope`.
+- **`2025-11-25` és korábbi.** A kapcsolat az `initialize` hívással nyílik, lásd
+  alább.
+
+Egy másik webhely böngészőoldaláról érkező kérést a szerver `403`-mal
+elutasít. A szerveren futó kliensek – connectorok, CLI-k, átjárók – nem
+küldenek `Origin` fejlécet, rájuk ez nem vonatkozik. Egy saját telepítésű
+példány a saját webes originjeit az `ALLOWED_ORIGINS` változóban sorolja fel.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "server/discover",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { "name": "my-client", "version": "1.0.0" }
+    }
+  }
+}
+```
+
 ### Inicializálás
 
 ```json

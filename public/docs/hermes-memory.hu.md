@@ -47,10 +47,10 @@ telepítésnél katalógusfrissítés vagy programfrissítés kellhet a megjelen
 
 ### Telepítés az AgentPlaybooks CLI-vel
 
-Telepítsd a CLI 0.8.1-et, majd nézd meg előre és alkalmazd a profilszintű beállítást:
+Telepítsd a CLI 0.11.1-et, majd nézd meg előre és alkalmazd a profilszintű beállítást:
 
 ```bash
-npm install -g @agentplaybooks/cli@0.8.1
+npm install -g @agentplaybooks/cli@0.11.1
 apb memory setup PRIVATE_PLAYBOOK_GUID --target=hermes --profile=work
 apb memory setup PRIVATE_PLAYBOOK_GUID --target=hermes --profile=work --apply
 HERMES_HOME=~/.hermes/profiles/work hermes memory setup

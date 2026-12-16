@@ -56,7 +56,15 @@ function rpc(method, { id = 1, params = {}, version = MODERN_VERSION, modern = t
     ...(id === null ? {} : { id }),
     method,
     params: modern
-      ? { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": version } }
+      ? {
+          ...params,
+          // 2026-07-28 requires both on every request; the server answers -32602 without them.
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": { name: "smoke", version: "1" },
+          },
+        }
       : params,
   };
   return {

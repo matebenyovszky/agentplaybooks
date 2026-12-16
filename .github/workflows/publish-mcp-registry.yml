@@ -81,16 +81,19 @@ jobs:
             }
             // npm's successful publish can precede availability on its read replicas.
             // Retry only propagation/transient errors; never bypass version validation.
+            // The 0.11.0 and 0.11.1 releases each took over a minute to appear, so
+            // wait up to five minutes rather than failing and needing a manual run.
+            const attempts = 30;
             for (let attempt = 0; ; attempt++) {
               const response = await fetch(`https://registry.npmjs.org/@agentplaybooks%2Fcli/${encodeURIComponent(version)}`);
               if (response.ok) {
                 if ((await response.json()).version !== version) throw new Error('npm returned a different release version.');
                 break;
               }
-              if (attempt === 5 || ![404, 429, 500, 502, 503, 504].includes(response.status)) {
+              if (attempt === attempts - 1 || ![404, 429, 500, 502, 503, 504].includes(response.status)) {
                 throw new Error(`Publish to npm before publishing its MCP Registry metadata (HTTP ${response.status}).`);
               }
-              core.info(`Waiting for npm release propagation (${attempt + 1}/5).`);
+              core.info(`Waiting for npm release propagation (${attempt + 1}/${attempts}).`);
               await new Promise(resolve => setTimeout(resolve, 10000));
             }
             const registryUrl = `https://registry.modelcontextprotocol.io/v0.1/servers/${encodeURIComponent(manifest.name)}/versions/${encodeURIComponent(version)}`;
