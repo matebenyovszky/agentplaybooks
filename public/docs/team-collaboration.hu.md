@@ -1,14 +1,17 @@
 # Csapatmunka
 
-A playbookok tulajdonosai más, bejelentkezett felhasználókat is meghívhatnak egy playbook szerkesztésére anélkül, hogy API-kulcsot osztanának meg vagy átruháznák a tulajdonjogot.
+A playbookok tulajdonosai más, bejelentkezett felhasználókat is meghívhatnak egy playbook szerkesztésére anélkül, hogy API-kulcsot osztanának meg.
 
-A jogosultsági modell szándékosan kicsi: egy megváltoztathatatlan tulajdonos és két
+A jogosultsági modell szándékosan kicsi: egy elsődleges tulajdonos, társtulajdonosok és két
 közreműködői szerepkör, **Editor** és **Auditor**. Az Editorok a tartalmat módosítják.
 Az Auditorok az auditnaplót olvassák és exportálják, valamint annyi playbook-metaadatot
 látnak, amennyi a playbook megnevezéséhez kell. Az Editorok titkokat is kezelhetnek, és
 megtekinthetik az API-kulcsok metaadatait; az Auditorok nem olvashatnak titkokat, és nem
-másolhatják a playbook tartalmát. Az API-kulcsok létrehozása, cseréje és visszavonása, a
-megosztás, a láthatóság és a törlés a tulajdonosnál marad.
+másolhatják a playbook tartalmát. A társtulajdonosok minden tulajdonosi joggal rendelkeznek:
+API-kulcsok, közreműködők, láthatóság, audit és törlés. Az API-kulcsok létrehozása, cseréje és
+visszavonása, a megosztás, a láthatóság és a törlés a tulajdonosoknál marad. Bármely tulajdonos
+elsődleges tulajdonossá léptethet egy elfogadott társtulajdonost. A tulajdonjog átruházása
+`playbook.transfer` auditeseményt ír.
 
 ## Playbook megosztása
 
@@ -38,7 +41,7 @@ Egy playbooknak összesen legfeljebb 25 aktív szerkesztője és függő meghív
 | Titkok megtekintése vagy kezelése | Igen | Igen | Nem |
 | Playbook törlése | Igen | Nem | Nem |
 
-A tulajdonjog mindig az eredeti tulajdonosnál marad.
+A társtulajdonosok minden tulajdonosi joggal rendelkeznek. Bármely tulajdonos elsődleges tulajdonossá léptethet egy elfogadott társtulajdonost. Az átruházás `playbook.transfer` auditeseményt ír.
 
 A szerkesztő a saját, fiókszintű User API Key kulcsával is automatizálhatja azokat a tartalmi műveleteket, amelyeket a fiókja végezhet. Ugyanazok a csak tulajdonosra vonatkozó határok érvényesek. A playbookhoz kötött API-kulcs külön gépi hitelesítő adat marad, és nem hoz létre közreműködői tagságot.
 
@@ -67,6 +70,7 @@ A dashboard munkamenettel hitelesített végpontokat használ. Az együttműköd
 | `GET` | `/api/playbooks/:id/collaborators` | Tulajdonos | Szerkesztők, valamint függő vagy lejárt meghívók listázása |
 | `POST` | `/api/playbooks/:id/collaborators` | Tulajdonos | Egyszer használatos meghívó létrehozása |
 | `DELETE` | `/api/playbooks/:id/collaborators/:collaboratorId` | Tulajdonos | Szerkesztő eltávolítása vagy meghívó visszavonása |
+| `POST` | `/api/playbooks/:id/ownership` | Tulajdonos | Elfogadott társtulajdonos előléptetése elsődleges tulajdonossá |
 | `GET` | `/api/collaboration-invites/:token` | Bárki, akinél a link van | Érvényes meghívó előnézete |
 | `POST` | `/api/collaboration-invites/:token` | Bejelentkezett címzett | A meghívó elfogadása |
 

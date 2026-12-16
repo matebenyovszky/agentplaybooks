@@ -1,13 +1,16 @@
 # Colaboración en equipo
 
-Los propietarios de un playbook pueden invitar a otros usuarios con sesión iniciada a editar un playbook sin compartir una API key ni transferir la propiedad.
+Los propietarios de un playbook pueden invitar a otros usuarios con sesión iniciada a editar un playbook sin compartir una API key.
 
-El modelo de permisos es intencionadamente pequeño: un propietario inmutable y dos
+El modelo de permisos es intencionadamente pequeño: un propietario principal, copropietarios y dos
 roles de colaborador, **Editor** y **Auditor**. Los editores modifican el contenido.
 Los auditores leen y exportan el registro de auditoría y los metadatos del playbook
 suficientes para nombrarlo. Los editores también pueden gestionar secretos e inspeccionar los metadatos de las API keys; los auditores
-no pueden leer secretos ni copiar el contenido del playbook. La creación, rotación y
-revocación de API keys, el uso compartido, la visibilidad y la eliminación quedan en manos del propietario.
+no pueden leer secretos ni copiar el contenido del playbook. Los copropietarios tienen todos los derechos de propietario:
+API keys, colaboradores, visibilidad, auditoría y eliminación. La creación, rotación y
+revocación de API keys, el uso compartido, la visibilidad y la eliminación quedan en manos de los propietarios.
+Cualquier propietario puede promover a un copropietario aceptado a propietario principal. Una transferencia
+de propiedad escribe un evento de auditoría `playbook.transfer`.
 
 ## Compartir un playbook
 
@@ -37,7 +40,7 @@ Cada playbook puede tener como máximo 25 editores activos e invitaciones pendie
 | Ver o gestionar secretos | Sí | Sí | No |
 | Eliminar el playbook | Sí | No | No |
 
-La propiedad siempre permanece en manos del propietario original.
+Los copropietarios tienen todos los derechos de propietario. Cualquier propietario puede promover a un copropietario aceptado a propietario principal. La transferencia escribe un evento de auditoría `playbook.transfer`.
 
 Un editor también puede usar su propia User API Key a nivel de cuenta para automatizar las operaciones de contenido que su cuenta tiene permitido realizar. Se siguen aplicando los mismos límites reservados al propietario. Una API key con ámbito de playbook sigue siendo una credencial de máquina independiente y no crea una membresía de colaborador.
 
@@ -66,6 +69,7 @@ El panel usa endpoints autenticados por sesión. La gestión de la colaboración
 | `GET` | `/api/playbooks/:id/collaborators` | Propietario | Listar editores e invitaciones pendientes o caducadas |
 | `POST` | `/api/playbooks/:id/collaborators` | Propietario | Crear una invitación de un solo uso |
 | `DELETE` | `/api/playbooks/:id/collaborators/:collaboratorId` | Propietario | Quitar a un editor o revocar una invitación |
+| `POST` | `/api/playbooks/:id/ownership` | Propietario | Promover a un copropietario aceptado a propietario principal |
 | `GET` | `/api/collaboration-invites/:token` | Cualquiera con el enlace | Previsualizar una invitación válida |
 | `POST` | `/api/collaboration-invites/:token` | Destinatario con sesión iniciada | Aceptar la invitación |
 
