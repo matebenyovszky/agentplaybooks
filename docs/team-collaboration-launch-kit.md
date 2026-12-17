@@ -127,7 +127,7 @@ I built AgentPlaybooks to keep an agent's persona, skills, MCP definitions, memo
 
 The latest problem was collaboration. Technically, an Admin API key could let another person edit a playbook, but that is a bearer credential—not a human identity. It is hard to attribute and awkward to revoke for one person without affecting integrations.
 
-I implemented a deliberately small model: one owner, one editor role, and account-bound invitations.
+I implemented a deliberately small model: owner and editor roles, and account-bound invitations.
 
 Editors can change persona, skills, MCP servers, attachments, canvas and memory. They cannot access secrets/API keys, change visibility, invite others or delete the playbook. Invite links are single-use, expire after 72 hours and are stored only as SHA-256 hashes.
 

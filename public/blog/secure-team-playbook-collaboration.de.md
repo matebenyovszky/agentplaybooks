@@ -9,7 +9,7 @@ author: Mate Benyovszky
 
 Ein gutes Playbook entsteht selten vollständig allein. Eine nützliche Agentenkonfiguration verbindet Fachwissen, eine sorgfältig abgestimmte Persona, Skills, Werkzeuge, Memory und Arbeitsdokumente — oft mit Beiträgen mehrerer Personen.
 
-AgentPlaybooks unterstützt jetzt die **Zusammenarbeit mit menschlichen Editoren**. Ein Eigentümer lädt ein Teammitglied ein, dieses nimmt die Einladung mit dem eigenen Konto an, und das geteilte Playbook erscheint direkt im Dashboard. Keine gemeinsam genutzten Passwörter, keine Übertragung des Eigentums und kein Agenten-API-Schlüssel als Ersatz für eine menschliche Anmeldung.
+AgentPlaybooks unterstützt jetzt die **Zusammenarbeit mit menschlichen Editoren**. Ein Eigentümer lädt ein Teammitglied ein, dieses nimmt die Einladung mit dem eigenen Konto an, und das geteilte Playbook erscheint direkt im Dashboard. Keine gemeinsam genutzten Passwörter und kein Agenten-API-Schlüssel als Ersatz für eine menschliche Anmeldung.
 
 ## Warum nicht einfach einen Admin-API-Schlüssel teilen?
 
