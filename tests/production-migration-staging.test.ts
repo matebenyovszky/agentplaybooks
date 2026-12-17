@@ -61,6 +61,7 @@ it("stages the #216 migrations after the last version already on production", ()
       "20261028101338_audit_chain_tip_order_index.sql",
       "20261129120000_playbook_co_owners.sql",
       "20261130120000_playbook_group_sharing.sql",
+      "20261217120000_live_change_revisions.sql",
     ]);
     expect(log).toContain("20261025124500_audit_logs_tamper_resistance.sql");
     expect(log).not.toContain("20261025120000_audit_logs_tamper_resistance.sql");

@@ -12,8 +12,9 @@
  *   when a mutation in this process emits. Still no cross-replica fan-out.
  * - **durable-object**: not wired. Cross-request push on Workers needs a
  *   Durable Object (or equivalent) to hold the SSE socket and receive
- *   mutations from other isolates. That is a paid binding and a decision
- *   for Mate — see the PR.
+ *   mutations from other isolates. That is a paid binding; decided against
+ *   for now (poll-only). Who may listen and what a poll reads live in
+ *   mcp-listen-access.ts.
  *
  * Request-scoped notifications (`progress`, `message`) are not delivered
  * here; they belong on the originating request's stream.

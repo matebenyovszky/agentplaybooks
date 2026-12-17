@@ -46,6 +46,7 @@ import {
   parseSubscriptionFilter,
   sha256Hex,
 } from "@/app/api/_shared/mcp-subscriptions";
+import { listenAllowed } from "@/app/api/_shared/mcp-listen-access";
 import {
   checkPlaybookOwnership,
   checkPlaybookWriteAccess,
@@ -250,7 +251,7 @@ app.post("/", async (c) => {
         jsonrpc: "2.0",
         id,
         result: discoverResult(MANAGEMENT_SERVER_INFO, {
-          capabilities: { tools: { listChanged: true } },
+          capabilities: { tools: await listenAllowed({ anonymous: false, accountId: actor.user_id }) ? { listChanged: true } : {} },
           instructions: managementInstructions(view.name),
         }),
       });
@@ -451,6 +452,14 @@ app.post("/", async (c) => {
           id,
           error: { code: METHOD_NOT_FOUND, message: "Method not found: subscriptions/listen" },
         }, 200);
+      }
+      if (!await listenAllowed({ anonymous: false, accountId: actor.user_id })) {
+        // Not offered to this account: the client re-lists instead.
+        return c.json({
+          jsonrpc: "2.0",
+          id,
+          error: { code: METHOD_NOT_FOUND, message: "Method not found: subscriptions/listen" },
+        }, 404);
       }
       const parsed = parseSubscriptionFilter(params);
       if ("error" in parsed) {

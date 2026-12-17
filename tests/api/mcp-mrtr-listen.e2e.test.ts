@@ -4,6 +4,7 @@ import { POST as managePost } from "@/app/api/mcp/manage/route";
 import { getSupabase, getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, validateUserApiKey } from "@/app/api/_shared/auth";
 import { parseSseJson, SUBSCRIPTION_ID_META } from "@/app/api/_shared/mcp-subscriptions";
+import { clearListenEntitlementCache } from "@/app/api/_shared/mcp-listen-access";
 
 vi.mock("@/app/api/_shared/supabase", () => ({ getSupabase: vi.fn(), getServiceSupabase: vi.fn() }));
 vi.mock("@/app/api/_shared/auth", async (importOriginal) => {
@@ -30,8 +31,18 @@ function chain(data: unknown = []) {
   return builder;
 }
 
+// Per-table single-row answers, for the tables a listen stream reads by key.
+let singleRows: Record<string, () => unknown> = {};
+
 function supabase() {
-  return { from: () => chain() };
+  return {
+    from: (table: string) => {
+      const builder = chain();
+      const row = singleRows[table];
+      if (row) builder.maybeSingle = async () => ({ data: row(), error: null });
+      return builder;
+    },
+  };
 }
 
 const userKey = {
@@ -89,7 +100,12 @@ beforeEach(() => {
   vi.mocked(getAuthenticatedUser).mockResolvedValue(null);
   vi.stubEnv("MCP_LISTEN_MAX_MS", "40");
   vi.stubEnv("MCP_LISTEN_INTERVAL_MS", "15");
+  vi.stubEnv("MCP_LISTEN", "on");
+  singleRows = {};
+  clearListenEntitlementCache();
 });
+
+const KEY = { "X-API-Key": "apb_live_test" };
 
 describe("playbook endpoint: MRTR and listen, both eras", () => {
   it("elicits a missing required argument in the modern era, then completes on retry", async () => {
@@ -140,6 +156,8 @@ describe("playbook endpoint: MRTR and listen, both eras", () => {
       "http://localhost/api/mcp/review-guid",
       "subscriptions/listen",
       { notifications: { toolsListChanged: true, promptsListChanged: true } },
+      {},
+      KEY,
     ));
     expect(response.headers.get("Content-Type")).toContain("text/event-stream");
     const messages = parseSseJson(await response.text()) as Array<{ method?: string; params?: { notifications?: Record<string, unknown>; _meta?: Record<string, unknown> }; result?: { resultType?: string } }>;
@@ -147,6 +165,44 @@ describe("playbook endpoint: MRTR and listen, both eras", () => {
     expect(messages[0]?.params?.notifications).toEqual({ toolsListChanged: true });
     expect(messages[0]?.params?._meta?.[SUBSCRIPTION_ID_META]).toBe(1);
     expect(messages.at(-1)?.result?.resultType).toBe("complete");
+  });
+
+  it("never offers listen to an anonymous caller", async () => {
+    const discover = await playbookPost(modern("http://localhost/api/mcp/review-guid", "server/discover", {}));
+    const capabilities = (await discover.json()).result.capabilities;
+    expect(capabilities.tools?.listChanged).toBeUndefined();
+    expect(capabilities.resources?.subscribe).toBeUndefined();
+
+    const response = await playbookPost(modern(
+      "http://localhost/api/mcp/review-guid",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true } },
+    ));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.code).toBe(-32601);
+  });
+
+  it("advertises listen to a signed-in caller when it is on", async () => {
+    const discover = await playbookPost(modern("http://localhost/api/mcp/review-guid", "server/discover", {}, {}, KEY));
+    const capabilities = (await discover.json()).result.capabilities;
+    expect(capabilities.tools).toEqual({ listChanged: true });
+    expect(capabilities.resources).toEqual({ listChanged: true, subscribe: true });
+  });
+
+  it("detects a memory write from the revision counter alone", async () => {
+    let memory = 0;
+    singleRows.playbook_change_revisions = () => ({ guide: 0, tools: 0, skills: 0, memory: memory++ < 1 ? 0 : 1, canvas: 0 });
+    const response = await playbookPost(modern(
+      "http://localhost/api/mcp/review-guid",
+      "subscriptions/listen",
+      { notifications: { resourceSubscriptions: ["playbook://review-guid/memory", "playbook://review-guid/canvas"] } },
+      {},
+      KEY,
+    ));
+    const messages = parseSseJson(await response.text()) as Array<{ method?: string; params?: { uri?: string } }>;
+    const updates = messages.filter((message) => message.method === "notifications/resources/updated");
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.params?.uri).toBe("playbook://review-guid/memory");
   });
 
   it("does not pretend listen exists in the handshake era", async () => {
@@ -199,5 +255,46 @@ describe("account endpoint: MRTR and listen, both eras", () => {
     ));
     expect(handshake.status).toBe(200);
     expect((await handshake.json()).error.code).toBe(-32601);
+  });
+});
+
+describe("hosted entitlement for listen", () => {
+  beforeEach(() => {
+    vi.stubEnv("MCP_LISTEN", "entitled");
+  });
+
+  it("hides listen from an account without the entitlement", async () => {
+    singleRows.account_entitlements = () => null;
+    const discover = await managePost(modern("http://localhost/api/mcp/manage", "server/discover", {}));
+    expect((await discover.json()).result.capabilities.tools).toEqual({});
+    const listen = await managePost(modern(
+      "http://localhost/api/mcp/manage",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true } },
+    ));
+    expect(listen.status).toBe(404);
+  });
+
+  it("serves listen to an entitled account", async () => {
+    singleRows.account_entitlements = () => ({ live_notifications: true });
+    const discover = await managePost(modern("http://localhost/api/mcp/manage", "server/discover", {}));
+    expect((await discover.json()).result.capabilities.tools).toEqual({ listChanged: true });
+    const listen = await managePost(modern(
+      "http://localhost/api/mcp/manage",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true } },
+    ));
+    expect(listen.headers.get("Content-Type")).toContain("text/event-stream");
+  });
+
+  it("is off everywhere with MCP_LISTEN=off", async () => {
+    vi.stubEnv("MCP_LISTEN", "off");
+    singleRows.account_entitlements = () => ({ live_notifications: true });
+    const listen = await managePost(modern(
+      "http://localhost/api/mcp/manage",
+      "subscriptions/listen",
+      { notifications: { toolsListChanged: true } },
+    ));
+    expect(listen.status).toBe(404);
   });
 });

@@ -1,6 +1,6 @@
 # Serving both MCP eras
 
-Status: phases 0-3 done on both endpoints, the CLI relay and the Claude plugin bridge (2026-12). Cross-isolate listen fan-out (Durable Objects) is a remaining infra decision.
+Status: phases 0-3 done on both endpoints, the CLI relay and the Claude plugin bridge (2026-12). Listen is poll-only (no Durable Objects), gated by `MCP_LISTEN`, and polls one revision row per playbook.
 
 ## What happened
 
@@ -77,7 +77,20 @@ progress SSE is still out of scope: ordinary RPCs stay a single JSON object.
 - **`subscriptions/listen`** — a POST SSE stream: ack, opted-in list/resource
   notifications, then a graceful complete. Production Workers poll inside the
   request budget (~20s) and close. Self-hosted Node can wake from an in-process
-  bus. Durable Objects are not bound; that is a Mate decision.
+  bus. Durable Objects are not bound (decided 2026-12: poll-only).
+- **Who gets listen** — `MCP_LISTEN=on|entitled|off`. Self-hosted defaults to
+  `on`; Workers (the hosted service) defaults to `entitled`, which serves only
+  accounts with `account_entitlements.live_notifications = true` (set by the
+  operator with the service role; on a playbook endpoint the playbook owner's
+  account counts). Anonymous callers never get it. Without access,
+  `server/discover` omits `listChanged` / `subscribe` and `subscriptions/listen`
+  is method-not-found, so clients re-list as before.
+- **What a poll costs** — triggers keep one `playbook_change_revisions` row per
+  playbook (counters for guide, tools, skills, memory, canvas; bookkeeping-only
+  updates such as memory access counts do not count). Each poll is one
+  primary-key read. Upstream tool lists, which no database write announces,
+  are re-fingerprinted every `MCP_LISTEN_FEDERATED_RECHECK_MS` (30s). Before the
+  migration is applied the stream falls back to the old full fingerprint.
 
 ## Phases
 
@@ -129,7 +142,7 @@ shows up as the warning it is — that upstream breaks when it drops the
 handshake.
 
 **Phase 3 — MRTR and `subscriptions/listen` (done, with an infra seam).** Both
-MCP endpoints advertise `tools.listChanged` (playbook also `resources.listChanged`
+MCP endpoints advertise, to callers allowed to listen, `tools.listChanged` (playbook also `resources.listChanged`
 and `resources.subscribe`) on modern `server/discover` only — handshake
 initialize is unchanged, because we still do not implement GET-SSE or
 `resources/subscribe`. Listen is poll-based; `MCP_SUBSCRIBE_BACKEND=durable-object`
