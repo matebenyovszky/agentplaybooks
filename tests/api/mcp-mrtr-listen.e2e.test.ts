@@ -190,6 +190,8 @@ describe("playbook endpoint: MRTR and listen, both eras", () => {
   });
 
   it("detects a memory write from the revision counter alone", async () => {
+    // Room for at least one poll after the first snapshot on a busy runner.
+    vi.stubEnv("MCP_LISTEN_MAX_MS", "300");
     let memory = 0;
     singleRows.playbook_change_revisions = () => ({ guide: 0, tools: 0, skills: 0, memory: memory++ < 1 ? 0 : 1, canvas: 0 });
     const response = await playbookPost(modern(

@@ -69,12 +69,17 @@ describe("listen snapshot diffs", () => {
 describe("listen SSE stream", () => {
   it("acks first, then diffs, then a graceful complete", async () => {
     let generation = 0;
+    // A fake clock and an instant wait: on a busy runner the real 40ms budget
+    // could be spent before the first poll, and no diff would be sent.
+    let clock = 0;
     const response = listenSseResponse({
       id: 1,
       honored: { toolsListChanged: true },
       maxMs: 40,
       intervalMs: 10,
       keepaliveMs: 1_000,
+      now: () => clock,
+      wait: async () => { clock += 10; },
       snapshot: async () => ({ toolsList: generation++ === 0 ? "before" : "after" }),
     });
     expect(response.headers.get("Content-Type")).toContain("text/event-stream");
