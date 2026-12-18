@@ -3,7 +3,7 @@ import { POST as playbookPost } from "@/app/api/mcp/[guid]/route";
 import { POST as managePost } from "@/app/api/mcp/manage/route";
 import { getSupabase, getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, validateUserApiKey } from "@/app/api/_shared/auth";
-import { parseSseJson, SUBSCRIPTION_ID_META } from "@/app/api/_shared/mcp-subscriptions";
+import { CHANGES_META, parseSseJson, SUBSCRIPTION_ID_META } from "@/app/api/_shared/mcp-subscriptions";
 import { clearListenEntitlementCache } from "@/app/api/_shared/mcp-listen-access";
 
 vi.mock("@/app/api/_shared/supabase", () => ({ getSupabase: vi.fn(), getServiceSupabase: vi.fn() }));
@@ -33,11 +33,16 @@ function chain(data: unknown = []) {
 
 // Per-table single-row answers, for the tables a listen stream reads by key.
 let singleRows: Record<string, () => unknown> = {};
+// Per-table list answers.
+let listRows: Record<string, () => unknown[]> = {};
 
 function supabase() {
   return {
     from: (table: string) => {
-      const builder = chain();
+      const builder = chain(listRows[table]?.() ?? []);
+      if (listRows[table]) {
+        for (const method of ["gt", "lt"]) builder[method] = function () { return this; };
+      }
       const row = singleRows[table];
       if (row) builder.maybeSingle = async () => ({ data: row(), error: null });
       return builder;
@@ -102,6 +107,7 @@ beforeEach(() => {
   vi.stubEnv("MCP_LISTEN_INTERVAL_MS", "15");
   vi.stubEnv("MCP_LISTEN", "on");
   singleRows = {};
+  listRows = {};
   clearListenEntitlementCache();
 });
 
@@ -205,6 +211,28 @@ describe("playbook endpoint: MRTR and listen, both eras", () => {
     const updates = messages.filter((message) => message.method === "notifications/resources/updated");
     expect(updates).toHaveLength(1);
     expect(updates[0]?.params?.uri).toBe("playbook://review-guid/memory");
+  });
+
+  it("says what changed in a memory notification", async () => {
+    vi.stubEnv("MCP_LISTEN_MAX_MS", "300");
+    let polls = 0;
+    singleRows.playbook_change_revisions = () => ({ guide: 0, tools: 0, skills: 0, memory: polls++ < 1 ? 0 : 1, canvas: 0 });
+    listRows.playbook_changes = () => [
+      { id: 7, kind: "memory", op: "update", ref: "plan", sections: null, actor_type: "api_key", actor_id: "agent-a", changed_at: "2026-01-01T00:00:00.000Z" },
+    ];
+    listRows.memories = () => [{ key: "plan", value: { step: 2 }, description: null, tags: [] }];
+    const response = await playbookPost(modern(
+      "http://localhost/api/mcp/review-guid",
+      "subscriptions/listen",
+      { notifications: { resourceSubscriptions: ["playbook://review-guid/memory"] } },
+      {},
+      KEY,
+    ));
+    const messages = parseSseJson(await response.text()) as Array<{ method?: string; params?: { _meta?: Record<string, unknown> } }>;
+    const update = messages.find((message) => message.method === "notifications/resources/updated");
+    expect(update?.params?._meta?.[CHANGES_META]).toMatchObject({
+      changes: [{ id: "7", op: "update", key: "plan", value: { step: 2 }, actor: "api_key:agent-a" }],
+    });
   });
 
   it("does not pretend listen exists in the handshake era", async () => {

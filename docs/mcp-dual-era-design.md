@@ -91,6 +91,14 @@ progress SSE is still out of scope: ordinary RPCs stay a single JSON object.
   primary-key read. Upstream tool lists, which no database write announces,
   are re-fingerprinted every `MCP_LISTEN_FEDERATED_RECHECK_MS` (30s). Before the
   migration is applied the stream falls back to the old full fingerprint.
+- **What changed** — `playbook_changes` logs each real memory or canvas write
+  (key or `run_id/slug`, changed canvas section ids, writer). The `get_changes`
+  tool pages it by cursor with current content attached, and works in every
+  client. A listen stream subscribed to `playbook://{guid}/memory` or `/canvas`
+  adds the new entries to `notifications/resources/updated` under
+  `_meta["ai.agentplaybooks/changes"]` (values up to 2,000 characters). The
+  cursor never passes a change younger than two seconds, so a change can
+  repeat; clients dedupe by id. Entries are kept seven days.
 
 ## Phases
 

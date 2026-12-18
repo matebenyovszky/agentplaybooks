@@ -49,7 +49,7 @@ describe("local AgentPlaybooks MCP transport", () => {
   it("offers the full catalog for strict clients and rejects invalid views", async () => {
     vi.stubEnv("AGENTPLAYBOOKS_TOOLSET", "full");
     const { tools } = await (await connect()).listTools();
-    expect(tools).toHaveLength(57);
+    expect(tools).toHaveLength(58);
     expect(tools.find(tool => tool.name === "reset_persona")?.annotations?.destructiveHint).toBe(true);
     vi.stubEnv("AGENTPLAYBOOKS_TOOLSET", "memroy");
     expect(() => createStdioServer()).toThrow("Unknown management toolset");
