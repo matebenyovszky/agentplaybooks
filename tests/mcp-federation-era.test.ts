@@ -144,4 +144,37 @@ describe("federation client era handling", () => {
     const wrapped = "=?base64?" + Buffer.from("keresés", "utf8").toString("base64") + "?=";
     expect(sent).toEqual(["search", wrapped]);
   });
+
+  it("forwards MRTR fields and the inbound client's elicitation capability on tools/call", async () => {
+    const { calls, fetchMock } = recorder((call) => {
+      if (call.body.method === "tools/list") return json({ jsonrpc: "2.0", id: "1", result: TOOLS });
+      return json({
+        jsonrpc: "2.0",
+        id: "2",
+        result: { resultType: "input_required", inputRequests: { fields: { method: "elicitation/create", params: { mode: "form", message: "x", requestedSchema: { type: "object", properties: {}, required: [] } } } } },
+      });
+    });
+    const { callFederatedTool } = await import("@/lib/mcp/federation");
+    const target = server({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      transport_config: { url: "https://mrtr.example.com/mcp", timeout_ms: 1000 },
+    });
+    const tools = await listFederatedTools([target], { fetch: fetchMock });
+    const result = await callFederatedTool(target, tools[0].name, { q: "x" }, {
+      fetch: fetchMock,
+      clientCapabilities: { elicitation: {} },
+      inputResponses: { fields: { action: "accept", content: { q: "y" } } },
+      requestState: "v1.opaque",
+    });
+    expect((result as { resultType?: string }).resultType).toBe("input_required");
+    const call = calls.find((entry) => entry.body.method === "tools/call");
+    expect(call?.body.params).toMatchObject({
+      name: "search",
+      arguments: { q: "x" },
+      inputResponses: { fields: { action: "accept", content: { q: "y" } } },
+      requestState: "v1.opaque",
+    });
+    expect((call?.body.params as { _meta: Record<string, unknown> })._meta["io.modelcontextprotocol/clientCapabilities"])
+      .toEqual({ elicitation: {} });
+  });
 });

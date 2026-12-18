@@ -1,6 +1,6 @@
 type Timing = { started: number; parsed?: number; authorized?: number; method?: string; tool?: string };
 const requests = new WeakMap<Request, Timing>();
-const METHODS = new Set(["initialize", "server/discover", "tools/list", "tools/call", "resources/list", "resources/read", "skills/list", "skills/get", "prompts/list", "prompts/get", "ping", "notifications/initialized"]);
+const METHODS = new Set(["initialize", "server/discover", "tools/list", "tools/call", "resources/list", "resources/read", "skills/list", "skills/get", "prompts/list", "prompts/get", "subscriptions/listen", "ping", "notifications/initialized"]);
 
 export function startMcpPerformance(request: Request) {
   requests.set(request, { started: performance.now() });

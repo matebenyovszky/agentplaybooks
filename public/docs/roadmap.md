@@ -264,6 +264,20 @@ Open, in rough order of value:
   episode in the same shape a skill's demonstrations use. When it happened is
   `memory_at`. See [Demonstrations](./demonstrations.md).
 
+- [ ] **Shared real-time memory for agent teams** 🚧
+  - [x] Live change notifications over MCP `subscriptions/listen`: memory,
+    canvas, skills and tools, polled from one revision row per playbook. On by
+    default when self-hosted; on the hosted service only for accounts with the
+    live-notifications entitlement; never anonymous.
+  - [ ] Say what changed in the notification itself (memory keys, canvas
+    sections, new revision, who wrote it), and inline small values, so an
+    agent does not need a second read for a short change.
+  - [ ] A `get_changes` tool: everything changed since a cursor, with content.
+    Works in every MCP client, including those that never show notifications
+    to the model, and is a cheap alternative to keeping a stream open.
+  - [ ] Subscribe to a single memory key or canvas document instead of the
+    whole memory or canvas.
+
 - [ ] **Structured Memory Types**
   - Facts (persistent knowledge)
   - Episodes (conversation history)
@@ -393,6 +407,13 @@ vault holds the credential.**
   - Response transformation and caching
 
 ### Dynamic Canvas 💡
+
+- [ ] **Block-based canvas for concurrent editing**
+  - Documents made of independently addressable blocks (paragraph, list,
+    table, code) with stable IDs, instead of sections of one markdown string
+  - Several agents and people editing the same document at once without
+    locks, with per-block versions and merge (CRDT or operational transform)
+  - Live block-level change notifications to agents and the editor
 
 - [ ] **Visual Agent Workflows**
   - Drag-and-drop skill composition

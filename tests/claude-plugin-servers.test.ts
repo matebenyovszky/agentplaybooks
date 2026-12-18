@@ -135,6 +135,7 @@ interface Reply {
 class Client {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly pending = new Map<number, (reply: Reply) => void>();
+  readonly notifications: unknown[] = [];
   private buffer = "";
   private nextId = 1;
 
@@ -148,6 +149,10 @@ class Client {
       while ((newline = this.buffer.indexOf("\n")) >= 0) {
         const reply = JSON.parse(this.buffer.slice(0, newline));
         this.buffer = this.buffer.slice(newline + 1);
+        if (reply.id === undefined || reply.id === null) {
+          this.notifications.push(reply);
+          continue;
+        }
         this.pending.get(reply.id)?.(reply);
         this.pending.delete(reply.id);
       }
@@ -370,7 +375,7 @@ describe("Claude plugin: agentplaybooks-servers in the 2026-07-28 era", () => {
     const client = startWithout({ [current.url]: { apiKey: current.key } });
     const reply = await client.request("server/discover", { _meta: META });
     const result = reply.result as unknown as Record<string, unknown>;
-    expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", capabilities: { tools: {} } });
+    expect(result).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private", capabilities: { tools: { listChanged: true } } });
     expect(result.supportedVersions).toEqual(expect.arrayContaining(["2026-07-28", "2025-11-25"]));
     expect(String(result.instructions)).toContain(current.label);
   });
@@ -405,5 +410,29 @@ describe("Claude plugin: agentplaybooks-servers in the 2026-07-28 era", () => {
     expect(legacy?.session).toBe("session-older");
     // The caller's own envelope is not forwarded to a server that would misread it.
     expect(legacy?.meta).toBeUndefined();
+  });
+
+  it("opens subscriptions/listen, acks toolsListChanged, and closes gracefully", async () => {
+    const previousMax = process.env.MCP_LISTEN_MAX_MS;
+    const previousInterval = process.env.MCP_LISTEN_INTERVAL_MS;
+    process.env.MCP_LISTEN_MAX_MS = "40";
+    process.env.MCP_LISTEN_INTERVAL_MS = "15";
+    try {
+      const client = startWithout({ [current.url]: { apiKey: current.key } });
+      const reply = await client.request("subscriptions/listen", {
+        notifications: { toolsListChanged: true, promptsListChanged: true },
+        _meta: META,
+      });
+      expect(reply.result).toMatchObject({ resultType: "complete" });
+      const ack = client.notifications.find((message) =>
+        (message as { method?: string }).method === "notifications/subscriptions/acknowledged",
+      ) as { params?: { notifications?: Record<string, unknown> } } | undefined;
+      expect(ack?.params?.notifications).toEqual({ toolsListChanged: true });
+    } finally {
+      if (previousMax === undefined) delete process.env.MCP_LISTEN_MAX_MS;
+      else process.env.MCP_LISTEN_MAX_MS = previousMax;
+      if (previousInterval === undefined) delete process.env.MCP_LISTEN_INTERVAL_MS;
+      else process.env.MCP_LISTEN_INTERVAL_MS = previousInterval;
+    }
   });
 });

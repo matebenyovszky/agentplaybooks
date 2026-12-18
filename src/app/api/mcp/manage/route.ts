@@ -27,6 +27,7 @@ import {
   requestsEventStream,
 } from "@/app/api/_shared/mcp-protocol";
 import {
+  INVALID_PARAMS,
   METHOD_NOT_FOUND,
   discoverResult,
   finishModernResponse,
@@ -34,6 +35,18 @@ import {
   markModernExchange,
   validateModernEnvelope,
 } from "@/app/api/_shared/mcp-modern";
+import {
+  mrtrPrincipal,
+  primitiveRequiredFields,
+  resolveMrtrArgs,
+} from "@/app/api/_shared/mcp-mrtr";
+import {
+  honorSubscriptionFilter,
+  listenSseResponse,
+  parseSubscriptionFilter,
+  sha256Hex,
+} from "@/app/api/_shared/mcp-subscriptions";
+import { listenAllowed } from "@/app/api/_shared/mcp-listen-access";
 import {
   checkPlaybookOwnership,
   checkPlaybookWriteAccess,
@@ -238,7 +251,7 @@ app.post("/", async (c) => {
         jsonrpc: "2.0",
         id,
         result: discoverResult(MANAGEMENT_SERVER_INFO, {
-          capabilities: { tools: {} },
+          capabilities: { tools: await listenAllowed({ anonymous: false, accountId: actor.user_id }) ? { listChanged: true } : {} },
           instructions: managementInstructions(view.name),
         }),
       });
@@ -275,13 +288,34 @@ app.post("/", async (c) => {
 
     case "tools/call": {
       const toolName = params?.name as string;
-      const args = params?.arguments || {};
+      let args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments)
+        ? { ...params.arguments as Record<string, unknown> }
+        : {};
 
       try {
         const federated = typeof toolName === "string" && toolName.includes("__")
           && ["core", "full", "runtime"].includes(view.name);
         if (!view.allows(toolName) && !federated) {
           return c.json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Tool is unknown or unavailable in toolset "${view.name}".`, data: mcpErrorData(new McpDiagnosticError("Unavailable tool", MCP_TOOLS.some(tool => tool.name === toolName) ? "toolset_excluded" : "unknown_tool", ["Inspect get_connection_info or tools/list for this connection. Refresh the host catalog if a supported tool is missing; pinned toolsets deliberately exclude other domains."])) } });
+        }
+        const catalogTool = MCP_TOOLS.find((tool) => tool.name === toolName);
+        if (catalogTool) {
+          const resolved = await resolveMrtrArgs({
+            modern,
+            method: "tools/call",
+            name: toolName,
+            args,
+            required: primitiveRequiredFields(catalogTool.inputSchema),
+            params,
+            principal: await mrtrPrincipal(c.req.raw, actor.user_id),
+          });
+          if (resolved.kind === "error") {
+            return c.json({ jsonrpc: "2.0", id, error: { code: resolved.code, message: resolved.message } }, 400);
+          }
+          if (resolved.kind === "input_required") {
+            return c.json({ jsonrpc: "2.0", id, result: resolved.result });
+          }
+          args = resolved.args;
         }
         if (toolName === "get_connection_info") {
           succeedMcpToolUsage(c.req.raw);
@@ -355,7 +389,13 @@ app.post("/", async (c) => {
               jsonrpc: "2.0",
               id,
               method: "tools/call",
-              params: { name: toolName, arguments: scopedArguments },
+              params: {
+                name: toolName,
+                arguments: scopedArguments,
+                ...(params?._meta ? { _meta: params._meta } : {}),
+                ...(params?.inputResponses ? { inputResponses: params.inputResponses } : {}),
+                ...(params?.requestState ? { requestState: params.requestState } : {}),
+              },
             }),
           });
 
@@ -403,6 +443,36 @@ app.post("/", async (c) => {
           },
         });
       }
+    }
+
+    case "subscriptions/listen": {
+      if (!modern) {
+        return c.json({
+          jsonrpc: "2.0",
+          id,
+          error: { code: METHOD_NOT_FOUND, message: "Method not found: subscriptions/listen" },
+        }, 200);
+      }
+      if (!await listenAllowed({ anonymous: false, accountId: actor.user_id })) {
+        // Not offered to this account: the client re-lists instead.
+        return c.json({
+          jsonrpc: "2.0",
+          id,
+          error: { code: METHOD_NOT_FOUND, message: "Method not found: subscriptions/listen" },
+        }, 404);
+      }
+      const parsed = parseSubscriptionFilter(params);
+      if ("error" in parsed) {
+        return c.json({ jsonrpc: "2.0", id, error: { code: INVALID_PARAMS, message: parsed.error } }, 400);
+      }
+      const honored = honorSubscriptionFilter(parsed.filter, { toolsListChanged: true });
+      const advertised = view.advertised.map((tool) => tool.name).join("\n");
+      return listenSseResponse({
+        id: typeof id === "string" || typeof id === "number" ? id : 0,
+        honored,
+        signal: c.req.raw.signal,
+        snapshot: async () => (honored.toolsListChanged ? { toolsList: await sha256Hex(advertised) } : {}),
+      });
     }
 
     default:

@@ -17,14 +17,33 @@ import { getServiceSupabase, getSupabase } from "@/app/api/_shared/supabase";
 import { anonymousMayCall, configReferencesSecrets, loadFederationSecrets, SECRET_ROUTING_DENIED } from "@/app/api/_shared/federation-secrets";
 import { assertPublicDestination, UnsafeDestinationError } from "@/lib/outbound-destination";
 import {
+  INVALID_PARAMS,
   METHOD_NOT_FOUND,
   discoverResult,
   finishModernResponse,
   isModernRequest,
   markModernExchange,
+  readModernMeta,
   setModernCacheScope,
   validateModernEnvelope,
 } from "@/app/api/_shared/mcp-modern";
+import {
+  isInputRequiredResult,
+  mrtrPrincipal,
+  primitiveRequiredFields,
+  readInputResponses,
+  readRequestState,
+  resolveMrtrArgs,
+} from "@/app/api/_shared/mcp-mrtr";
+import {
+  emitMcpChange,
+  honorSubscriptionFilter,
+  listenSseResponse,
+  parseSubscriptionFilter,
+  sha256Hex,
+} from "@/app/api/_shared/mcp-subscriptions";
+import type { ListenSnapshot } from "@/app/api/_shared/mcp-subscriptions";
+import { federatedRecheckMs, listenAllowed, readPlaybookRevisions } from "@/app/api/_shared/mcp-listen-access";
 import {
   LATEST_PROTOCOL_VERSION,
   mcpOriginRefusal,
@@ -180,6 +199,7 @@ function invalidateFederatedDiscovery(playbookId: string, serverId?: string) {
     toolDiscovery.delete(`${playbookId}:${serverId}`);
     resourceDiscovery.delete(`${playbookId}:${serverId}`);
   }
+  emitMcpChange({ tools: true, resources: true });
 }
 
 async function toolListJson(playbookId: string, view: ToolsetView, requestId?: string, anonymous = false): Promise<string> {
@@ -620,9 +640,11 @@ app.post("/", async (c) => {
         ? c.json({ jsonrpc: "2.0", id, error: { code: METHOD_NOT_FOUND, message: "Method not found: ping" } }, 404)
         : c.json({ jsonrpc: "2.0", id, result: {} });
 
-    case "server/discover":
+    case "server/discover": {
       // Mandatory for a modern client, and the only thing it can call before
-      // it knows anything about us.
+      // it knows anything about us. listChanged / subscribe are only promised
+      // to a caller who may open subscriptions/listen.
+      const live = await listenAllowed({ anonymous: anonymousPublic, accountId: playbook.user_id });
       return c.json({
         jsonrpc: "2.0",
         id,
@@ -632,13 +654,14 @@ app.post("/", async (c) => {
             instructions: playbook.description ?? undefined,
             cacheScope: sharedCacheScope ? "public" : "private",
             capabilities: {
-              tools: {},
-              resources: {},
+              tools: live ? { listChanged: true } : {},
+              resources: live ? { listChanged: true, subscribe: true } : {},
               extensions: { "io.modelcontextprotocol/skills": {} },
             },
           },
         ),
       });
+    }
 
     case "initialize":
       return c.json({
@@ -1158,7 +1181,9 @@ use_secret_write({
 
     case "tools/call": {
       const toolName = rpcParams?.name as string;
-      const args = rpcParams?.arguments || {};
+      const args = rpcParams?.arguments && typeof rpcParams.arguments === "object" && !Array.isArray(rpcParams.arguments)
+        ? rpcParams.arguments
+        : {};
       const serviceSupabase = getServiceSupabase();
 
       // Federated names lead with the server's slug (`supabase__execute_sql`),
@@ -1209,9 +1234,18 @@ use_secret_write({
             server,
             toolName,
             args,
-            { ...await federationOptions(server, playbook.id, c.req.header("cf-ray") || c.req.header("x-request-id")), readOnly: anonymousPublic },
+            {
+              ...await federationOptions(server, playbook.id, c.req.header("cf-ray") || c.req.header("x-request-id")),
+              readOnly: anonymousPublic,
+              clientCapabilities: readModernMeta(rpcParams)?.clientCapabilities,
+              inputResponses: readInputResponses(rpcParams) ?? undefined,
+              requestState: readRequestState(rpcParams),
+            },
           );
           succeedMcpToolUsage(c.req.raw, typeof result === "object" && result !== null && "isError" in result && result.isError === true);
+          if (isInputRequiredResult(result)) {
+            return c.json({ jsonrpc: "2.0", id, result });
+          }
           return c.json({
             jsonrpc: "2.0",
             id,
@@ -1255,6 +1289,25 @@ use_secret_write({
         const readPermission = READ_TOOL_PERMISSIONS[toolName];
         if (readPermission && !mayRead(readPermission)) {
           throw new Error(`API key with ${readPermission} permission required`);
+        }
+
+        if (builtin) {
+          const resolved = await resolveMrtrArgs({
+            modern,
+            method: "tools/call",
+            name: toolName,
+            args,
+            required: primitiveRequiredFields(builtin.inputSchema),
+            params: rpcParams,
+            principal: await mrtrPrincipal(c.req.raw),
+          });
+          if (resolved.kind === "error") {
+            return c.json({ jsonrpc: "2.0", id, error: { code: resolved.code, message: resolved.message } }, 400);
+          }
+          if (resolved.kind === "input_required") {
+            return c.json({ jsonrpc: "2.0", id, result: resolved.result });
+          }
+          Object.assign(args, resolved.args);
         }
 
         switch (toolName) {
@@ -3155,6 +3208,105 @@ use_secret_write({
           error: { code: -32000, message, data: mcpErrorData(error, secretAudit?.reason) },
         });
       }
+    }
+
+    case "subscriptions/listen": {
+      if (!modern) {
+        return c.json({
+          jsonrpc: "2.0",
+          id,
+          error: { code: METHOD_NOT_FOUND, message: "Method not found: subscriptions/listen" },
+        }, 200);
+      }
+      if (!await listenAllowed({ anonymous: anonymousPublic, accountId: playbook.user_id })) {
+        // Not offered to this caller: the client re-lists instead.
+        return c.json({
+          jsonrpc: "2.0",
+          id,
+          error: { code: METHOD_NOT_FOUND, message: "Method not found: subscriptions/listen" },
+        }, 404);
+      }
+      const parsed = parseSubscriptionFilter(rpcParams);
+      if ("error" in parsed) {
+        return c.json({ jsonrpc: "2.0", id, error: { code: INVALID_PARAMS, message: parsed.error } }, 400);
+      }
+      const honored = honorSubscriptionFilter(
+        parsed.filter,
+        { toolsListChanged: true, resourcesListChanged: true, resourceSubscribe: true },
+        (uri) => uri.startsWith(`playbook://${guid}/`),
+      );
+      const requestId = c.req.header("cf-ray") || c.req.header("x-request-id");
+      // The old full fingerprint: used only while the revision table is absent.
+      const fullSnapshot = async (): Promise<ListenSnapshot> => {
+        const snapshot: { toolsList?: string; resourcesList?: string; resources?: Record<string, string> } = {};
+        if (honored.toolsListChanged) {
+          snapshot.toolsList = await sha256Hex(await toolListJson(playbook.id, toolsetView, requestId, anonymousPublic));
+        }
+        if (honored.resourcesListChanged || honored.resourceSubscriptions?.length) {
+          const { data: skills } = await getServiceSupabase()
+            .from("skills").select("id").eq("playbook_id", playbook.id);
+          const skillIds = (skills || []).map((skill) => skill.id);
+          snapshot.resourcesList = await sha256Hex(JSON.stringify({ skills: skillIds }));
+          if (honored.resourceSubscriptions?.length) {
+            snapshot.resources = {};
+            for (const uri of honored.resourceSubscriptions) {
+              if (uri === `playbook://${guid}/guide`) {
+                snapshot.resources[uri] = await sha256Hex(`${playbook.name ?? ""}\n${playbook.description ?? ""}`);
+              } else if (uri === `playbook://${guid}/skills`) {
+                snapshot.resources[uri] = await sha256Hex(JSON.stringify(skillIds));
+              } else if (uri === `playbook://${guid}/memory`) {
+                const { data } = await getServiceSupabase()
+                  .from("memories").select("id, updated_at").eq("playbook_id", playbook.id);
+                snapshot.resources[uri] = await sha256Hex(JSON.stringify(data ?? []));
+              } else if (uri === `playbook://${guid}/canvas`) {
+                const { data } = await getServiceSupabase()
+                  .from("canvas").select("id, updated_at").eq("playbook_id", playbook.id);
+                snapshot.resources[uri] = await sha256Hex(JSON.stringify(data ?? []));
+              }
+            }
+          }
+        }
+        return snapshot;
+      };
+      // One primary-key read per poll; upstream tool lists are re-fingerprinted
+      // on a slower clock because no database write announces their changes.
+      // The source is chosen on the first poll and kept, so a transient read
+      // failure later repeats the last snapshot instead of mixing formats.
+      let federatedFingerprint = "";
+      let federatedCheckedAt = -Infinity;
+      let useRevisions: boolean | undefined;
+      let lastSnapshot: ListenSnapshot = {};
+      return listenSseResponse({
+        id: typeof id === "string" || typeof id === "number" ? id : 0,
+        honored,
+        signal: c.req.raw.signal,
+        snapshot: async () => {
+          if (useRevisions === false) return fullSnapshot();
+          const revisions = await readPlaybookRevisions(playbook.id);
+          if (useRevisions === undefined) useRevisions = revisions !== null;
+          if (!revisions) return useRevisions ? lastSnapshot : fullSnapshot();
+          const snapshot: ListenSnapshot = {};
+          if (honored.toolsListChanged) {
+            if (Date.now() - federatedCheckedAt >= federatedRecheckMs()) {
+              federatedFingerprint = await sha256Hex(await toolListJson(playbook.id, toolsetView, requestId, anonymousPublic));
+              federatedCheckedAt = Date.now();
+            }
+            snapshot.toolsList = `${revisions.tools}:${revisions.guide}:${federatedFingerprint}`;
+          }
+          if (honored.resourcesListChanged) snapshot.resourcesList = String(revisions.skills);
+          if (honored.resourceSubscriptions?.length) {
+            snapshot.resources = {};
+            for (const uri of honored.resourceSubscriptions) {
+              if (uri === `playbook://${guid}/guide`) snapshot.resources[uri] = String(revisions.guide);
+              else if (uri === `playbook://${guid}/skills`) snapshot.resources[uri] = String(revisions.skills);
+              else if (uri === `playbook://${guid}/memory`) snapshot.resources[uri] = String(revisions.memory);
+              else if (uri === `playbook://${guid}/canvas`) snapshot.resources[uri] = String(revisions.canvas);
+            }
+          }
+          lastSnapshot = snapshot;
+          return snapshot;
+        },
+      });
     }
 
     default:

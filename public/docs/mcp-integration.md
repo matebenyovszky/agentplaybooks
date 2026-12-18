@@ -438,7 +438,14 @@ Both endpoints — one playbook (`/api/mcp/<guid>`) and the account
   `Mcp-Name` headers. Start with `server/discover` to read the supported
   versions, capabilities and instructions. Every result carries `resultType`,
   and list and read results carry `ttlMs` and `cacheScope`.
-- **`2025-11-25` and earlier.** Open with `initialize`, as below.
+  `subscriptions/listen` is a long-lived POST SSE stream (not GET): the server
+  acknowledges the filter it honours, may emit list and resource change
+  notifications, then closes with a complete result when its request budget
+  ends. Modern `tools/call` may return `resultType: "input_required"` when the
+  client declared form elicitation and a required argument is missing; retry
+  the same method with `inputResponses` and the echoed `requestState`.
+- **`2025-11-25` and earlier.** Open with `initialize`, as below. GET on the
+  endpoint is still `405` in both eras — the old GET event stream is gone.
 
 A request from a browser page on another site is refused with `403`. Clients
 that run on a server, like connectors, CLIs and gateways, send no `Origin`
