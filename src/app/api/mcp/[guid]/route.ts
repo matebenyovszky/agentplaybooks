@@ -44,6 +44,7 @@ import {
 } from "@/app/api/_shared/mcp-subscriptions";
 import type { ListenSnapshot } from "@/app/api/_shared/mcp-subscriptions";
 import { federatedRecheckMs, listenAllowed, readPlaybookRevisions } from "@/app/api/_shared/mcp-listen-access";
+import { readPlaybookChanges } from "@/app/api/_shared/playbook-changes";
 import {
   LATEST_PROTOCOL_VERSION,
   mcpOriginRefusal,
@@ -938,6 +939,14 @@ Canvas documents are collaborative markdown files with section-level editing.
 3. Multiple agents can edit different sections via \`patch_canvas_section\`
 4. Lock sections with \`lock_canvas_section\` before editing for safety
 
+## Working With Other Agents
+
+Several agents can share this playbook's memory and canvas. To keep up with
+what the others write, call \`get_changes\` without \`since\` once, then pass
+the returned \`cursor\` as \`since\` on each later call. It returns each changed
+memory key with its current value and each changed canvas section with its
+text. A change can appear twice: skip ids you have already seen.
+
 ## Skills
 
 Skills define capabilities, rules, and instructions.
@@ -1400,6 +1409,14 @@ use_secret_write({
           case "get_memory_history": {
             if (typeof args.key !== "string" || !args.key) throw new Error("Memory key is required");
             result = await searchMemories(playbook.id, { ...args, key: undefined, history_key: args.key });
+            break;
+          }
+
+          case "get_changes": {
+            result = await readPlaybookChanges(playbook.id, args, {
+              memory: true,
+              canvas: mayRead("canvas:read"),
+            });
             break;
           }
 
@@ -3276,6 +3293,42 @@ use_secret_write({
       let federatedCheckedAt = -Infinity;
       let useRevisions: boolean | undefined;
       let lastSnapshot: ListenSnapshot = {};
+      // Change details for memory and canvas subscriptions: the change log
+      // is read only when a counter moved, from where the last read stopped.
+      const memoryUri = `playbook://${guid}/memory`;
+      const canvasUri = `playbook://${guid}/canvas`;
+      const wantsMemory = honored.resourceSubscriptions?.includes(memoryUri) ?? false;
+      const wantsCanvas = (honored.resourceSubscriptions?.includes(canvasUri) ?? false) && mayRead("canvas:read");
+      let changeCursor: string | undefined;
+      let seenRevisions: { memory: number; canvas: number } | undefined;
+      const changeDetails = async (revisions: { memory: number; canvas: number }) => {
+        if (!wantsMemory && !wantsCanvas) return undefined;
+        const moved = seenRevisions !== undefined
+          && ((wantsMemory && revisions.memory !== seenRevisions.memory)
+            || (wantsCanvas && revisions.canvas !== seenRevisions.canvas));
+        const first = seenRevisions === undefined;
+        seenRevisions = { memory: revisions.memory, canvas: revisions.canvas };
+        if (!first && !moved) return undefined;
+        try {
+          const page = await readPlaybookChanges(playbook.id, {
+            since: first ? undefined : changeCursor,
+            limit: first ? 1 : 20,
+            include_content: !first,
+            max_chars: 2_000,
+          }, { memory: wantsMemory, canvas: wantsCanvas });
+          changeCursor = page.cursor;
+          if (first) return undefined;
+          const details: Record<string, unknown> = {};
+          const memory = page.changes.filter((change) => change.kind === "memory");
+          const canvas = page.changes.filter((change) => change.kind === "canvas");
+          if (memory.length) details[memoryUri] = { cursor: page.cursor, has_more: page.has_more, changes: memory };
+          if (canvas.length) details[canvasUri] = { cursor: page.cursor, has_more: page.has_more, changes: canvas };
+          return details;
+        } catch {
+          // No change log on this server yet: the plain notification still goes out.
+          return undefined;
+        }
+      };
       return listenSseResponse({
         id: typeof id === "string" || typeof id === "number" ? id : 0,
         honored,
@@ -3302,6 +3355,8 @@ use_secret_write({
               else if (uri === `playbook://${guid}/memory`) snapshot.resources[uri] = String(revisions.memory);
               else if (uri === `playbook://${guid}/canvas`) snapshot.resources[uri] = String(revisions.canvas);
             }
+            const details = await changeDetails(revisions);
+            if (details) snapshot.details = details;
           }
           lastSnapshot = snapshot;
           return snapshot;

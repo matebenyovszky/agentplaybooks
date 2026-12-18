@@ -12,6 +12,8 @@ export const READ_TOOL_PERMISSIONS: Record<string, string> = {
   read_memory: "memory:read",
   search_memory: "memory:read",
   get_memory_history: "memory:read",
+  // Canvas entries are filtered by canvas:read in the tool itself.
+  get_changes: "memory:read",
   get_memory_tree: "memory:read",
   get_memory_context: "memory:read",
   list_skills: "skills:read",

@@ -196,6 +196,22 @@ export const PLAYBOOK_TOOLS: McpTool[] = [
     annotations: READ_CLOSED,
   },
   {
+    name: "get_changes",
+    title: "Get changes",
+    description: "List memory and canvas changes made by any agent or person since a cursor, with the current content of what changed: a memory's value, or the canvas sections that changed. Use it to keep up with other agents working on the same playbook: call it without since to get the latest changes and a cursor, then pass that cursor as since on each later call. Each change has an id; a change can appear twice, so skip ids you have seen. Content larger than max_chars is left out (content_omitted='too_large'); read it with read_memory or read_canvas. History is kept for seven days. Read-only and does not count as a memory read.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        since: { type: "string", description: "Cursor from a previous get_changes call. Omit to get the most recent changes." },
+        kinds: { type: "array", items: { type: "string", enum: ["memory", "canvas"] }, description: "Which changes to list. Default: both (canvas needs canvas:read)." },
+        include_content: { type: "boolean", default: true, description: "Attach current values and changed canvas sections" },
+        max_chars: { type: "integer", minimum: 0, maximum: 50000, default: 4000, description: "Largest memory value or total section text attached per change" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50, description: "Page size" },
+      },
+    },
+    annotations: READ_CLOSED,
+  },
+  {
     name: "write_memory",
     title: "Write memory",
     description: "Create or update a memory by key; previous contents are saved automatically and readable with get_memory_history. Keep entries concise and actionable: save durable facts, decisions, and useful next steps rather than raw transcripts or repeated detail, and provide a short summary. When current evidence corrects an existing fact, update its existing key instead of adding a contradictory duplicate; archive obsolete entries with archive_memories. memory_at is optional and defaults to this save's time; supply an ISO timestamp to preserve an earlier time. is_archived=true hides the entry from normal search/context; false restores it. Tier controls context priority independently of archiving. Requires memory:write or full permission; with memory:propose the write is saved as a proposal (status pending_review) that changes nothing until the owner or an editor approves it.",
