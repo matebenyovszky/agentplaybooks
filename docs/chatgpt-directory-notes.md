@@ -36,10 +36,10 @@ more; describe OAuth as the default.
 
 ## Tool surface (do not shrink)
 
-`tools/list` on `/api/mcp/manage` advertises **57** tools in the full catalog (`?toolset=full`); the default core view advertises **21** tools:
+`tools/list` on `/api/mcp/manage` advertises **58** tools in the full catalog (`?toolset=full`); the default core view advertises **21** tools:
 
 - 10 account tools, including the credential-scoped `get_profile` identity check
-- 47 playbook tools, including `find_tools`, `use_secret_write`,
+- 48 playbook tools, including `find_tools`, `get_changes`, `use_secret_write`,
   `get_memory_history`, `get_skill_reference` and `get_skill_references`
 
 Playbook tools on the manage endpoint require `playbook_id`.

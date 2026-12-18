@@ -41,7 +41,16 @@ export type ListenSnapshot = {
   promptsList?: string;
   resourcesList?: string;
   resources?: Record<string, string>;
+  /**
+   * What changed in a resource since the previous snapshot, sent with its
+   * `notifications/resources/updated` under CHANGES_META. Optional: the spec
+   * notification is complete without it.
+   */
+  details?: Record<string, unknown>;
 };
+
+/** Our own `_meta` key for change details on `notifications/resources/updated`. */
+export const CHANGES_META = "ai.agentplaybooks/changes";
 
 export type McpChangeDetail = {
   tools?: boolean;
@@ -175,12 +184,17 @@ export function listenCompleteResult(subscriptionId: string | number) {
   };
 }
 
-function taggedNotification(subscriptionId: string | number, method: string, extra: Record<string, unknown> = {}) {
+function taggedNotification(
+  subscriptionId: string | number,
+  method: string,
+  extra: Record<string, unknown> = {},
+  meta: Record<string, unknown> = {},
+) {
   return {
     jsonrpc: "2.0" as const,
     method,
     params: {
-      _meta: { [SUBSCRIPTION_ID_META]: subscriptionId },
+      _meta: { [SUBSCRIPTION_ID_META]: subscriptionId, ...meta },
       ...extra,
     },
   };
@@ -210,7 +224,13 @@ export function diffListenSnapshots(
       const before = previous.resources?.[uri];
       const after = next.resources?.[uri];
       if (before !== undefined && after !== undefined && before !== after) {
-        events.push(taggedNotification(subscriptionId, "notifications/resources/updated", { uri }));
+        const details = next.details?.[uri];
+        events.push(taggedNotification(
+          subscriptionId,
+          "notifications/resources/updated",
+          { uri },
+          details === undefined ? {} : { [CHANGES_META]: details },
+        ));
       }
     }
   }

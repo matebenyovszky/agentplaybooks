@@ -269,10 +269,10 @@ Open, in rough order of value:
     canvas, skills and tools, polled from one revision row per playbook. On by
     default when self-hosted; on the hosted service only for accounts with the
     live-notifications entitlement; never anonymous.
-  - [ ] Say what changed in the notification itself (memory keys, canvas
+  - [x] Say what changed in the notification itself (memory keys, canvas
     sections, new revision, who wrote it), and inline small values, so an
     agent does not need a second read for a short change.
-  - [ ] A `get_changes` tool: everything changed since a cursor, with content.
+  - [x] A `get_changes` tool: everything changed since a cursor, with content.
     Works in every MCP client, including those that never show notifications
     to the model, and is a cheap alternative to keeping a stream open.
   - [ ] Subscribe to a single memory key or canvas document instead of the
