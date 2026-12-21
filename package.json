@@ -37,23 +37,23 @@
     "mcp:stdio": "tsx scripts/mcp-stdio.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@opennextjs/cloudflare": "1.20.20",
-    "@supabase/supabase-js": "2.120.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@opennextjs/cloudflare": "1.21.1",
+    "@supabase/supabase-js": "2.120.1",
     "clsx": "^2.1.1",
     "framer-motion": "^14.14.0",
     "hono": "^4.13.23",
     "jszip": "^3.10.2",
-    "lucide-react": "^1.89.0",
-    "next": "16.5.1",
-    "next-intl": "^4.17.2",
+    "lucide-react": "^1.94.0",
+    "next": "16.5.3",
+    "next-intl": "^4.17.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "^3.7.3",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261209.1",
+    "@cloudflare/workers-types": "5.20261216.1",
     "@electric-sql/pglite": "0.6.3",
     "@swc/helpers": "^0.5.24",
     "@tailwindcss/postcss": "^4",
@@ -61,13 +61,13 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
-    "eslint-config-next": "16.5.1",
+    "eslint-config-next": "16.5.3",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "nanoid": "3.3.18",
