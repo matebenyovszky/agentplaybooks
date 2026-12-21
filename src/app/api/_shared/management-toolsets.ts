@@ -7,6 +7,8 @@ const CORE = new Set([
   "list_playbooks", "create_playbook", "get_playbook", "update_persona",
   "list_skills", "get_skill", "get_skill_reference", "get_skill_references",
   "search_memory", "read_memory", "write_memory",
+  // Agents sharing a playbook resume from a cursor and load context in one call.
+  "get_changes", "get_memory_context",
   "list_canvas", "read_canvas", "write_canvas", "list_mcp_servers", "find_tools",
   // Hosts register only advertised tools; find_tools cannot add proxy bindings.
   "get_secret_status", "use_secret", "use_secret_write",

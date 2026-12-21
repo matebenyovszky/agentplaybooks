@@ -52,8 +52,8 @@ describe("compact management discovery", () => {
   });
   it("advertises compact common tools and discovers hidden operations without selecting a playbook", async () => {
     const manifest = await (await GET(new Request("https://apbks.test/api/mcp/manage"))).json();
-    expect(manifest.tools).toHaveLength(21);
-    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(["get_connection_info", "find_tools"]));
+    expect(manifest.tools).toHaveLength(23);
+    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(["get_connection_info", "find_tools", "get_changes", "get_memory_context"]));
     expect(manifest.tools.map((t: { name: string }) => t.name)).toContain("get_profile");
     expect(manifest.tools.map((t: { name: string }) => t.name)).not.toContain("delete_playbook");
     const finder = manifest.tools.find((t: { name: string }) => t.name === "find_tools");
@@ -68,8 +68,9 @@ describe("compact management discovery", () => {
     const compact = await (await GET(new Request("https://apbks.test/api/mcp/manage"))).json();
     const full = await (await GET(new Request("https://apbks.test/api/mcp/manage?toolset=full"))).json();
     // Three directly registered vault tools retain their complete schemas.
-    expect(JSON.stringify(compact.tools).length).toBeLessThan(24000);
-    expect(JSON.stringify(compact.tools).length).toBeLessThan(JSON.stringify(full.tools).length / 3);
+    // get_changes and get_memory_context add about 2.8k characters (2026-12-21).
+    expect(JSON.stringify(compact.tools).length).toBeLessThan(27500);
+    expect(JSON.stringify(compact.tools).length).toBeLessThan(JSON.stringify(full.tools).length / 2.5);
     expect(compact.tools.every((tool: { description: string; outputSchema?: unknown }) => tool.description.length <= 220)).toBe(true);
     expect(compact.tools.map((tool: { name: string }) => tool.name)).not.toContain("reveal_secret");
     const brief = await (await POST(request("find_tools", { query: "get_secret_status", include_schemas: false }))).json();
