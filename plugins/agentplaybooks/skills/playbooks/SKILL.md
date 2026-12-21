@@ -47,6 +47,9 @@ each connection's state; a server is added by running the CLI's
 ## Memory
 
 - Read with `get_memory_context` or `search_memory`. These are read-only.
+- When other agents share the playbook, call `get_changes` with the cursor from
+  your last call to see what they wrote since. It returns the current values,
+  so no extra reads are needed. Keep the new cursor for next time.
 - `read_memory` fetches one key in full. It also counts the access, so it is
   not declared read-only and Claude may ask before running it.
 - Write with `write_memory`: a stable, descriptive `key`, a short

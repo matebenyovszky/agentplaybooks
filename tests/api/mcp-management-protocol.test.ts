@@ -154,7 +154,7 @@ describe("AgentPlaybooks management MCP transport", () => {
     expect(manifest._auth.actor).toBe("oauth");
     expect(listed.result.tools).toEqual(manifest.tools);
     const names = listed.result.tools.map((tool: { name: string }) => tool.name);
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(23);
     for (const name of ["get_secret_status", "use_secret", "use_secret_write"]) {
       expect(names).toContain(name);
       const tool = listed.result.tools.find((entry: { name: string }) => entry.name === name);
@@ -174,7 +174,7 @@ describe("AgentPlaybooks management MCP transport", () => {
     }
     const diagnostics = await (await POST(mcpRequest({ id: 32, method: "tools/call", params: { name: "get_connection_info", arguments: {} } }, headers))).json();
     expect(diagnostics.result.structuredContent).toMatchObject({
-      catalog_revision: "2026-11-08.core-vault.1", toolset: "core",
+      catalog_revision: "2026-12-21.core-changes.1", toolset: "core",
       credential_kind: "oauth", account_permissions: ["full"], advertised_tools: names,
     });
     for (const name of ["get_secret_status", "use_secret", "use_secret_write"]) {
