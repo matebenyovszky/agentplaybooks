@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "account": {
+      "url": "https://agentplaybooks.ai/api/mcp/manage"
+    },
+    "servers": {
+      "command": "node",
+      "args": [
+        "./server/servers.mjs"
+      ]
+    }
+  }
+}

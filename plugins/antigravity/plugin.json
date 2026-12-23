@@ -1,0 +1,18 @@
+{
+  "name": "agentplaybooks",
+  "displayName": "AgentPlaybooks",
+  "version": "0.10.1",
+  "description": "Portable AI agent playbooks with persona, project instructions, skills, memory, canvas documents, federated MCP tools, and a secret vault that never exposes values.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "AgentPlaybooks",
+    "url": "https://agentplaybooks.ai"
+  },
+  "homepage": "https://agentplaybooks.ai",
+  "repository": "https://github.com/matebenyovszky/agentplaybooks",
+  "suggestedPrompts": [
+    "List my AgentPlaybooks playbooks",
+    "Open my project playbook and recall its memory",
+    "Save a concise summary of our latest findings to playbook memory"
+  ]
+}
