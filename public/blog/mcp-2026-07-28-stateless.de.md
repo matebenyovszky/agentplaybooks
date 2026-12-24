@@ -86,13 +86,26 @@ aus einer modernen Anfrage. Es reicht auch die modernen Ablehnungen mit ihrem
 Fehlercode weiter, sodass der Client es erneut versuchen oder zurückfallen kann,
 statt einen allgemeinen Fehler zu sehen.
 
-## Was wir nicht eingebaut haben, und warum
+## Was wir eingebaut haben, und was wir weiterhin weglassen
 
 Die Revision bringt außerdem `subscriptions/listen` für Änderungsbenachrichtigungen
 und mehrstufige Anfragen, um mitten in einem Aufruf beim Nutzer nachzufragen.
-AgentPlaybooks braucht beides noch nicht, und die Spezifikation erlaubt einem
-Server, sie wegzulassen. Wir sagen lieber ehrlich, was wir bedienen, als eine
-Fähigkeit anzukündigen, die wir nicht halten können.
+Beides bedienen wir jetzt in der modernen Epoche. Clients der Handshake-Epoche
+bleiben unverändert.
+
+Ein modernes `tools/call` mit einem fehlenden Pflichtargument liefert
+`resultType: "input_required"` und einen signierten `requestState`, den der
+Client beim nächsten Versuch zurückschickt.
+
+`subscriptions/listen` ist ein POST, der einen SSE-Stream öffnet. Der Server
+prüft innerhalb des Zeitbudgets der Anfrage auf Änderungen und schließt dann;
+Durable Objects gibt es nicht. Gesteuert wird das über `MCP_LISTEN=on|entitled|off`.
+Auf dem gehosteten Dienst bleibt listen aus, bis das Konto die
+`live_notifications`-Berechtigung hat.
+
+Was wir weiterhin weglassen: es gibt keinen Push über Isolate hinweg — ein
+Listen auf Workers sieht nur, was diese Anfrage prüfen kann — und wir öffnen
+kein `subscriptions/listen` zu föderierten Upstream-Servern.
 
 ## Ausprobieren
 

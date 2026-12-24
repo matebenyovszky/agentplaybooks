@@ -84,14 +84,26 @@ método y nombre. También transmite los rechazos modernos con su código de err
 para que el cliente pueda reintentar o retroceder en lugar de ver un error
 genérico.
 
-## Lo que no hemos añadido, y por qué
+## Lo que hemos añadido, y lo que seguimos omitiendo
 
 La revisión añade también `subscriptions/listen` para notificaciones de cambios
 y peticiones de varias rondas para preguntar algo al usuario en mitad de una
-llamada. AgentPlaybooks todavía no necesita ninguna de las dos, y la
-especificación permite que un servidor las omita. Preferimos decir con
-honestidad lo que ofrecemos antes que anunciar una capacidad que no podemos
-cumplir.
+llamada. Ahora servimos ambas en la era moderna. Los clientes de la era del
+handshake no cambian.
+
+Un `tools/call` moderno con un argumento obligatorio ausente devuelve
+`resultType: "input_required"` y un `requestState` firmado que el cliente
+repite en el reintento.
+
+`subscriptions/listen` es un POST que abre un flujo SSE. El servidor sondea
+los cambios dentro del presupuesto de tiempo de la petición y luego cierra;
+no hay Durable Objects. Lo controla `MCP_LISTEN=on|entitled|off`. En el
+servicio alojado, listen permanece desactivado hasta que la cuenta tenga el
+derecho `live_notifications`.
+
+Lo que seguimos omitiendo: no hay push entre isolates — un listen en Workers
+solo ve lo que esta petición puede sondear — y no abrimos
+`subscriptions/listen` hacia servidores upstream federados.
 
 ## Pruébalo
 

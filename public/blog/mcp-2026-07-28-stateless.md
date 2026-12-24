@@ -78,13 +78,24 @@ stdio clients now copies the version, method and name headers from a modern
 request. It also passes the modern refusals through with their error codes, so
 the client can retry or fall back instead of seeing a generic error.
 
-## What we did not add, and why
+## What we added, and what we still leave out
 
 The revision also adds `subscriptions/listen` for change notifications and
 multi-round-trip requests for asking the user something in the middle of a call.
-Nothing in AgentPlaybooks needs either yet, and the specification lets a server
-leave them out. We would rather report honestly what we serve than advertise a
-capability we cannot keep.
+We now serve both on the new protocol era. Handshake-era clients are unchanged.
+
+A modern `tools/call` with a missing required argument returns
+`resultType: "input_required"` and a signed `requestState` the client echoes
+on retry.
+
+`subscriptions/listen` is a POST that opens an SSE stream. The server polls
+for changes within the request time budget, then closes; there are no Durable
+Objects. It is gated by `MCP_LISTEN=on|entitled|off`. On the hosted service,
+listen stays off until the account has the `live_notifications` entitlement.
+
+What we still leave out is cross-isolate push — a listen on Workers only sees
+what this request can poll — and we do not open `subscriptions/listen` to
+federated upstream servers.
 
 ## Try it
 
