@@ -44,6 +44,25 @@ Co-owners hold every owner right. Any owner can promote an accepted co-owner to 
 
 An editor can also use their own account-level User API Key to automate the content operations that their account is allowed to perform. The same owner-only boundaries still apply. A playbook-scoped API key remains a separate machine credential and does not create collaborator membership.
 
+## Group sharing
+
+An owner can share a playbook with a group instead of inviting people one by one. Open **Sharing** and choose **Share with a group**. There is no invite to accept: the share is active at once. Grouping access around existing teams helps meet access-control requirements.
+
+- **Local groups** are managed under **Dashboard → Groups**. The creator is the first manager; managers add people by their sign-in address. Local memberships do not lapse.
+- **Microsoft Entra ID groups** are registered by their object id. Their members are managed in Entra ID, not in AgentPlaybooks.
+
+A group share can grant **Editor** or **Auditor** only, never owner or co-owner. If a person is also invited individually, or belongs to several groups, the strongest role applies. A group share counts towards the limit of 25 per playbook.
+
+### Entra ID membership
+
+Membership is copied from the `groups` claim of the ID token at desktop sign-in (`agentplaybooks login --entra`) and each time that session is renewed. Signing in to the web dashboard does not update it. A sign-in whose `groups` claim no longer lists the group ends the membership. A token with no `groups` claim, or with too many groups to list (overage), leaves memberships unchanged.
+
+A membership lapses 168 hours after the last sign-in that confirmed it. On a self-hosted instance, set `ENTRA_GROUP_MAX_AGE_HOURS` to change this (minimum 1).
+
+### Audit and removal
+
+Every change to a group share is written to the playbook's audit log: `collaborator.invite` when it is created and `collaborator.remove` when it is removed, including when the group is deleted. To change the role, remove the share and add it again. The target is `collaborator:group:<group id>`. People joining or leaving a group are not recorded in the playbook's audit log.
+
 ## Why API keys are not used for people
 
 Playbook API keys are bearer credentials intended for agents and integrations. They are not tied to a human identity and can be copied or forwarded. Collaboration invitations instead bind access to the authenticated account that accepts the one-time link, making access attributable and independently revocable.

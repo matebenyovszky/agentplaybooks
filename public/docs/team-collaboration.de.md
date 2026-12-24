@@ -44,6 +44,25 @@ Miteigentümer haben jedes Eigentümerrecht. Jeder Eigentümer kann einen angeno
 
 Ein Editor kann außerdem seinen eigenen User API Key auf Kontoebene verwenden, um die Inhaltsoperationen zu automatisieren, die seinem Konto erlaubt sind. Dieselben Grenzen, die nur für den Eigentümer gelten, bleiben bestehen. Ein auf das Playbook beschränkter API-Key bleibt eine separate Maschinen-Zugangsberechtigung und begründet keine Mitgliedschaft als mitwirkende Person.
 
+## Mit Gruppen teilen
+
+Ein Eigentümer kann ein Playbook mit einer Gruppe teilen, statt Personen einzeln einzuladen. Öffnen Sie **Sharing** und wählen Sie **Share with a group**. Es gibt keine Einladung anzunehmen: Die Freigabe ist sofort aktiv. Zugriff entlang bestehender Teams hilft, Anforderungen an die Zugriffskontrolle zu erfüllen.
+
+- **Lokale Gruppen** werden unter **Dashboard → Groups** verwaltet. Wer die Gruppe erstellt, ist ihr erster Manager; Manager fügen Personen über deren Anmeldeadresse hinzu. Lokale Mitgliedschaften laufen nicht ab.
+- **Microsoft-Entra-ID-Gruppen** werden über ihre Objekt-ID registriert. Ihre Mitglieder werden in Entra ID verwaltet, nicht in AgentPlaybooks.
+
+Eine Gruppenfreigabe kann nur **Editor** oder **Auditor** gewähren, niemals Eigentümer oder Miteigentümer. Ist eine Person auch einzeln eingeladen oder Mitglied mehrerer Gruppen, gilt die stärkste Rolle. Eine Gruppenfreigabe zählt zum Limit von 25 je Playbook.
+
+### Entra-ID-Mitgliedschaft
+
+Die Mitgliedschaft wird aus dem `groups`-Claim des ID-Tokens übernommen: bei der Anmeldung am Desktop (`agentplaybooks login --entra`) und bei jeder Erneuerung dieser Sitzung. Eine Anmeldung im Web-Dashboard aktualisiert sie nicht. Führt der `groups`-Claim einer Anmeldung die Gruppe nicht mehr auf, endet die Mitgliedschaft. Ein Token ohne `groups`-Claim oder mit zu vielen Gruppen zum Auflisten (Overage) lässt die Mitgliedschaften unverändert.
+
+Eine Mitgliedschaft läuft 168 Stunden nach der letzten Anmeldung ab, die sie bestätigt hat. Auf einer selbst gehosteten Instanz lässt sich das mit `ENTRA_GROUP_MAX_AGE_HOURS` ändern (mindestens 1).
+
+### Audit und Entfernen
+
+Jede Änderung an einer Gruppenfreigabe wird in das Audit-Log des Playbooks geschrieben: `collaborator.invite` beim Erstellen und `collaborator.remove` beim Entfernen, auch wenn die Gruppe gelöscht wird. Um die Rolle zu ändern, entfernen Sie die Freigabe und legen Sie sie neu an. Das Ziel ist `collaborator:group:<group id>`. Beitritte zu einer Gruppe und Austritte werden nicht im Audit-Log des Playbooks erfasst.
+
 ## Warum API-Keys nicht für Personen verwendet werden
 
 Playbook-API-Keys sind Bearer-Zugangsdaten, die für Agents und Integrationen gedacht sind. Sie sind nicht an eine menschliche Identität gebunden und können kopiert oder weitergeleitet werden. Einladungen zur Zusammenarbeit binden den Zugriff stattdessen an das angemeldete Konto, das den einmaligen Link annimmt, sodass der Zugriff zurechenbar und unabhängig widerrufbar ist.

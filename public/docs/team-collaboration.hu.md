@@ -45,6 +45,25 @@ A társtulajdonosok minden tulajdonosi joggal rendelkeznek. Bármely tulajdonos 
 
 A szerkesztő a saját, fiókszintű User API Key kulcsával is automatizálhatja azokat a tartalmi műveleteket, amelyeket a fiókja végezhet. Ugyanazok a csak tulajdonosra vonatkozó határok érvényesek. A playbookhoz kötött API-kulcs külön gépi hitelesítő adat marad, és nem hoz létre közreműködői tagságot.
 
+## Megosztás csoporttal
+
+A tulajdonos egyenkénti meghívás helyett csoporttal is megoszthatja a playbookot. Nyisd meg a **Sharing** lapot, és válaszd a **Share with a group** lehetőséget. Nincs elfogadandó meghívó: a megosztás azonnal él. A meglévő csapatokra épülő hozzáférés segít teljesíteni a hozzáférés-kezelési követelményeket.
+
+- A **helyi csoportokat** a **Dashboard → Groups** alatt lehet kezelni. A létrehozó az első csoportkezelő; a kezelők a bejelentkezési cím alapján vesznek fel tagokat. A helyi tagság nem évül el.
+- A **Microsoft Entra ID-csoportokat** az objektumazonosítójukkal kell regisztrálni. A tagjaikat az Entra ID-ban kezelik, nem az AgentPlaybooksban.
+
+A csoportos megosztás csak **Editor** vagy **Auditor** szerepkört adhat, tulajdonosi vagy társtulajdonosi jogot soha. Ha valaki egyénileg is meghívást kapott, vagy több csoport tagja, a legerősebb szerepkör érvényes. A csoportos megosztás beleszámít a playbookonkénti 25-ös korlátba.
+
+### Entra ID-tagság
+
+A tagság az ID token `groups` claimjéből másolódik át asztali bejelentkezéskor (`agentplaybooks login --entra`) és a munkamenet minden megújításakor. A webes dashboardra való bejelentkezés nem frissíti. Ha egy bejelentkezés `groups` claimje már nem sorolja fel a csoportot, a tagság megszűnik. Ha a tokenben nincs `groups` claim, vagy túl sok a csoport a felsoroláshoz (overage), a tagságok nem változnak.
+
+A tagság az azt megerősítő utolsó bejelentkezés után 168 órával évül el. Saját üzemeltetésű példányon ezt az `ENTRA_GROUP_MAX_AGE_HOURS` beállítással lehet módosítani (legalább 1).
+
+### Audit és visszavonás
+
+A csoportos megosztás minden változása bekerül a playbook auditnaplójába: `collaborator.invite` a létrehozáskor és `collaborator.remove` az eltávolításkor, akkor is, ha a csoportot törlik. A szerepkör módosításához távolítsd el a megosztást, majd add hozzá újra. A célpont `collaborator:group:<group id>`. A csoporthoz való csatlakozás és a kilépés nem kerül be a playbook auditnaplójába.
+
 ## Miért nem API-kulcsot használunk emberekhez
 
 A playbook API-kulcsai agenteknek és integrációknak szánt bearer hitelesítő adatok. Nem kötődnek emberi identitáshoz, és lemásolhatók vagy továbbküldhetők. Az együttműködési meghívók ehelyett ahhoz a hitelesített fiókhoz kötik a hozzáférést, amely elfogadja az egyszer használatos linket, így a hozzáférés visszakövethető és egymástól függetlenül visszavonható.

@@ -44,6 +44,25 @@ Los copropietarios tienen todos los derechos de propietario. Cualquier propietar
 
 Un editor también puede usar su propia User API Key a nivel de cuenta para automatizar las operaciones de contenido que su cuenta tiene permitido realizar. Se siguen aplicando los mismos límites reservados al propietario. Una API key con ámbito de playbook sigue siendo una credencial de máquina independiente y no crea una membresía de colaborador.
 
+## Compartir con grupos
+
+Un propietario puede compartir un playbook con un grupo en lugar de invitar a las personas una por una. Abre **Sharing** y elige **Share with a group**. No hay ninguna invitación que aceptar: el acceso se activa de inmediato. Organizar el acceso según los equipos existentes ayuda a cumplir los requisitos de control de acceso.
+
+- Los **grupos locales** se gestionan en **Dashboard → Groups**. Quien crea el grupo es su primer gestor; los gestores añaden personas mediante su dirección de inicio de sesión. Las pertenencias locales no caducan.
+- Los **grupos de Microsoft Entra ID** se registran por su id de objeto. Sus miembros se gestionan en Entra ID, no en AgentPlaybooks.
+
+Compartir con un grupo solo puede conceder **Editor** o **Auditor**, nunca propietario ni copropietario. Si una persona también tiene una invitación individual, o pertenece a varios grupos, se aplica el rol más amplio. Cada grupo con el que se comparte cuenta para el límite de 25 por playbook.
+
+### Pertenencia en Entra ID
+
+La pertenencia se copia del claim `groups` del ID token al iniciar sesión en el escritorio (`agentplaybooks login --entra`) y cada vez que se renueva esa sesión. Iniciar sesión en el panel web no la actualiza. Un inicio de sesión cuyo claim `groups` ya no incluye el grupo pone fin a la pertenencia. Un token sin claim `groups`, o con demasiados grupos para enumerarlos (overage), no modifica las pertenencias.
+
+Una pertenencia caduca 168 horas después del último inicio de sesión que la confirmó. En una instancia autoalojada, se puede cambiar con `ENTRA_GROUP_MAX_AGE_HOURS` (mínimo 1).
+
+### Auditoría y retirada
+
+Cada cambio al compartir con un grupo se escribe en el registro de auditoría del playbook: `collaborator.invite` al crearlo y `collaborator.remove` al retirarlo, incluso cuando se elimina el grupo. Para cambiar el rol, retira el acceso y vuelve a añadirlo. El destino es `collaborator:group:<group id>`. Las altas y bajas de personas en un grupo no se registran en el registro de auditoría del playbook.
+
 ## Por qué no se usan API keys para personas
 
 Las API keys de playbook son credenciales de portador pensadas para agentes e integraciones. No están vinculadas a una identidad humana y pueden copiarse o reenviarse. Las invitaciones de colaboración, en cambio, vinculan el acceso a la cuenta autenticada que acepta el enlace de un solo uso, lo que hace que el acceso sea atribuible y revocable de forma independiente.
