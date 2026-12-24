@@ -140,7 +140,7 @@ The Entra refresh token and the current access token are stored in `~/.agentplay
 
 **Sharing with Entra ID groups.** A playbook can be shared with an Entra ID security group (Dashboard → Groups → *Register an Entra ID group*, by its object id, then the playbook's Sharing tab). Members are taken from the `groups` claim of the ID token at each desktop sign-in and renewal, so access follows the directory without an extra Microsoft Graph permission:
 
-- In the app registration's **Token configuration**, add the *groups* claim for the ID token and choose **Groups assigned to the application**; then, under the Enterprise application's **Users and groups**, assign the groups you will share with. A user in more than about 200 groups otherwise gets no list in the token (an "overage"), and their memberships are left as they were.
+- In the app registration's **Token configuration**, add the *groups* claim for the ID token and choose **Groups assigned to the application**; then, under the Enterprise application's **Users and groups**, assign the groups you will share with. A user in more than about 200 groups otherwise gets no list in the token (an "overage"), and their Entra-derived memberships are removed at that sign-in until the tenant filters groups, uses app roles, or emits only groups assigned to the application.
 - `ENTRA_GROUP_MAX_AGE_HOURS` (default `168`) is how long a membership counts after the sign-in that confirmed it. Someone removed from the group in Entra keeps access through it at most that long, even without signing in again. Desktop agents renew silently, so for them it is confirmed many times a day.
 - Only groups registered on the instance are recorded; the token's other groups are ignored.
 

@@ -55,13 +55,15 @@ Eine Gruppenfreigabe kann nur **Editor** oder **Auditor** gewähren, niemals Eig
 
 ### Entra-ID-Mitgliedschaft
 
-Die Mitgliedschaft wird aus dem `groups`-Claim des ID-Tokens übernommen: bei der Anmeldung am Desktop (`agentplaybooks login --entra`) und bei jeder Erneuerung dieser Sitzung. Eine Anmeldung im Web-Dashboard aktualisiert sie nicht. Führt der `groups`-Claim einer Anmeldung die Gruppe nicht mehr auf, endet die Mitgliedschaft. Ein Token ohne `groups`-Claim oder mit zu vielen Gruppen zum Auflisten (Overage) lässt die Mitgliedschaften unverändert.
+Die Mitgliedschaft wird aus dem `groups`-Claim des ID-Tokens übernommen: bei der Anmeldung am Desktop (`agentplaybooks login --entra`) und bei jeder Erneuerung dieser Sitzung. Eine Anmeldung im Web-Dashboard aktualisiert sie nicht. Führt der `groups`-Claim einer Anmeldung die Gruppe nicht mehr auf, endet die Mitgliedschaft.
+
+Fehlt der `groups`-Claim im Token oder meldet das Token ein Gruppen-Overage (`_claim_names` / `_claim_sources` oder `hasgroups` — typischerweise mehr als etwa 200 Gruppen), gelten die Entra-abgeleiteten Mitgliedschaften dieser Person als veraltet und werden sofort entfernt. Lokale Gruppen bleiben unberührt. Mandanten, die das Limit erreichen, sollten Gruppenfilterung, App-Rollen oder **Groups assigned to the application** verwenden, damit der Claim unter dem Limit bleibt.
 
 Eine Mitgliedschaft läuft 168 Stunden nach der letzten Anmeldung ab, die sie bestätigt hat. Auf einer selbst gehosteten Instanz lässt sich das mit `ENTRA_GROUP_MAX_AGE_HOURS` ändern (mindestens 1).
 
 ### Audit und Entfernen
 
-Jede Änderung an einer Gruppenfreigabe wird in das Audit-Log des Playbooks geschrieben: `collaborator.invite` beim Erstellen und `collaborator.remove` beim Entfernen, auch wenn die Gruppe gelöscht wird. Um die Rolle zu ändern, entfernen Sie die Freigabe und legen Sie sie neu an. Das Ziel ist `collaborator:group:<group id>`. Beitritte zu einer Gruppe und Austritte werden nicht im Audit-Log des Playbooks erfasst.
+Jede Änderung an einer Gruppenfreigabe wird in das Audit-Log des Playbooks geschrieben: `collaborator.invite` beim Erstellen und `collaborator.remove` beim Entfernen, auch wenn die Gruppe gelöscht wird. Um die Rolle zu ändern, entfernen Sie die Freigabe und legen Sie sie neu an. Das Ziel ist `collaborator:group:<group id>`. Beitritte zu einer Gruppe und Austritte werden nicht im Audit-Log des Playbooks erfasst, außer wenn Entra-abgeleitete Mitgliedschaften entfallen, weil das Token sie nicht bestätigen kann: dann wird `entra.groups_unverified` mit dem Grund (`missing_claim` oder `overage`) und der Zahl der entfernten Mitgliedschaften geschrieben.
 
 ## Warum API-Keys nicht für Personen verwendet werden
 

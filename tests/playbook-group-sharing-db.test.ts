@@ -104,6 +104,10 @@ describe("playbook group sharing in PostgreSQL", () => {
     // A local membership is not the claim's to remove.
     await db.exec(`select sync_entra_group_memberships('${ANNA}', array[]::text[])`);
     expect(await roles(ANNA)).toEqual([{ playbook_id: PLAYBOOK, role: "auditor" }]);
+    // Fail-closed (missing claim / overage) is the same empty list: Entra rows
+    // go, local rows stay, and a second call is a no-op.
+    await db.exec(`select sync_entra_group_memberships('${ANNA}', array[]::text[])`);
+    expect(await roles(ANNA)).toEqual([{ playbook_id: PLAYBOOK, role: "auditor" }]);
   });
 
   it("finds an account by its sign-in address, case-insensitively", async () => {
