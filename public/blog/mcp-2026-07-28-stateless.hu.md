@@ -83,14 +83,26 @@ használt relay most átmásolja a modern kérésből a verzió-, metódus- és
 névfejlécet. A modern elutasításokat is a hibakódjukkal adja tovább, így a
 kliens újrapróbálhat vagy visszaválthat, és nem egy általános hibát lát.
 
-## Mit nem építettünk be, és miért
+## Amit beépítettünk, és amit még kihagyunk
 
 A változat bevezeti a `subscriptions/listen`-t a változásértesítésekhez, és a
 többkörös kéréseket arra, hogy egy hívás közben a felhasználótól kérdezni
-lehessen. Az AgentPlaybooksban egyelőre egyikre sincs szükség, és a
-specifikáció megengedi, hogy egy szerver kihagyja őket. Inkább őszintén
-megmondjuk, mit szolgálunk ki, mint hogy olyan képességet hirdessünk, amelyet
-nem tudunk tartani.
+lehessen. Mindkettőt a modern korszakban szolgáljuk ki. A kézfogással nyitó
+kliensek változatlanok.
+
+Egy modern `tools/call` hiányzó kötelező argumentummal
+`resultType: "input_required"` választ ad, aláírt `requestState`-tel, amelyet
+a kliens a következő körben visszaküld.
+
+A `subscriptions/listen` egy POST, amely SSE-streamet nyit. A szerver a kérés
+időkeretén belül lekérdezi a változásokat, majd lezárja; Durable Object nincs.
+A `MCP_LISTEN=on|entitled|off` kapcsolja. A hosztolt szolgáltatáson a listen
+addig ki van kapcsolva, amíg a fióknak nincs `live_notifications`
+jogosultsága.
+
+Amit még kihagyunk: nincs izolátumok közötti push — a Workersön egy listen
+csak azt látja, amit ez a kérés lekérdezni tud —, és a federált upstream
+szerverekhez nem nyitunk `subscriptions/listen`-t.
 
 ## Próbáld ki
 
