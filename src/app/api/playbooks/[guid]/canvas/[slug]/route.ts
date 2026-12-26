@@ -1,5 +1,5 @@
-import { handle } from "hono/vercel";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { handle } from "@hono/vercel";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, requireAuth, validateApiKey } from "@/app/api/_shared/auth";
 import { checkPlaybookWriteAccess, getPlaybookByGuid } from "@/app/api/_shared/guards";
@@ -63,7 +63,7 @@ app.put("/", async (c) => {
   if (!runId) return c.json({ error: "runId is required" }, 400);
   const playbook = await authorize(c.req.raw, guid, "canvas:write", runId);
   if (!playbook) return c.json({ error: "Unauthorized or forbidden" }, 403);
-  const body = await c.req.json();
+  const body = await readJson(c);
   if (body.content !== undefined && typeof body.content !== "string") {
     return c.json({ error: "Content must be a string" }, 400);
   }
@@ -102,7 +102,7 @@ app.patch("/", async (c) => {
   if (!runId) return c.json({ error: "runId is required" }, 400);
   const playbook = await authorize(c.req.raw, guid, "canvas:write", runId);
   if (!playbook) return c.json({ error: "Unauthorized or forbidden" }, 403);
-  const body = await c.req.json();
+  const body = await readJson(c);
   if (!Number.isInteger(body.expectedVersion)) {
     return c.json({ error: "expectedVersion is required for conflict-safe patches" }, 400);
   }

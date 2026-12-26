@@ -1,4 +1,4 @@
-import { createApiApp } from "@/app/api/_shared/hono";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, storedDisplayPrefix, validateApiKey, validateUserApiKey } from "@/app/api/_shared/auth";
 import { getPlaybookAccessRole, getPlaybookByGuid } from "@/app/api/_shared/guards";
@@ -149,7 +149,7 @@ app.post("/", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, value, description, category, expires_at, allow_api_key_reveal, allowed_hosts } = body;
 
   // Only an owner or editor session decides that a secret's plaintext may be
@@ -401,7 +401,7 @@ app.put("/:name", async (c) => {
   const isApiKeyForPlaybook = apiKey && apiKey.playbooks.id === playbook.id;
   const audit = await auditContextFor(c, playbook.id, user, Boolean(apiKey));
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJson(c).catch(() => ({}));
   const { value, description, category, expires_at, allow_api_key_reveal, allowed_hosts } = body;
 
   if (allow_api_key_reveal !== undefined && typeof allow_api_key_reveal !== "boolean") {
@@ -596,7 +596,7 @@ app.post("/proxy", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json().catch(() => null);
+  const body = await readJson(c).catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return c.json({ error: "A JSON object is required" }, 400);
   }
@@ -850,7 +850,7 @@ app.post("/oauth-exchange", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJson(c).catch(() => ({}));
   const { template_id, code, code_verifier, redirect_uri, client_id } = body ?? {};
 
   const plan = planExchange(template_id);

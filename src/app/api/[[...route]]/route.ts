@@ -4,7 +4,7 @@ import { publicTransportConfig } from "@/lib/mcp/public-transport-config";
 import { configReferencesSecrets, SECRET_ROUTING_DENIED, userMayRouteSecrets } from "@/app/api/_shared/federation-secrets";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { cors } from "hono/cors";
 import type {
   Playbook,
@@ -32,7 +32,7 @@ import {
   validateApiKey,
 } from "@/app/api/_shared/auth";
 import { getServiceSupabase, getSupabase } from "@/app/api/_shared/supabase";
-import { resolveAllowedOrigins } from "@/app/api/_shared/hono";
+import { readJson, resolveAllowedOrigins } from "@/app/api/_shared/hono";
 import { checkPlaybookWriteAccess, getPlaybookAccessRole, resolvePlaybookId } from "@/app/api/_shared/guards";
 import { buildPlaybookUpdate } from "@/lib/playbook-access";
 import { playbookViewForRole, roleMayWrite } from "@/lib/audit-access";
@@ -263,7 +263,7 @@ app.post("/playbooks/:id/personas", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, system_prompt, metadata } = body;
 
   if (!name || !system_prompt) {
@@ -308,7 +308,7 @@ app.put("/playbooks/:id/personas/:pid", async (c) => {
     return c.json({ error: "Persona not found" }, 404);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, system_prompt, metadata } = body;
 
   const supabase = getServiceSupabase();
@@ -429,7 +429,7 @@ app.post("/playbooks/:id/skills", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, description, content, licence } = body;
 
   const nameError = validateAgentSkillName(name);
@@ -474,7 +474,7 @@ app.put("/playbooks/:id/skills/:sid", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, description, content, licence } = body;
 
   if (content !== undefined) {
@@ -590,7 +590,7 @@ app.post("/playbooks/:id/api-keys", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJson(c).catch(() => ({}));
   const { name, role, permissions, expires_at } = body;
 
   // The role is what actually gates a key, so a request asking for one must
@@ -769,7 +769,7 @@ app.put("/user/profile", async (c) => {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { display_name, avatar_svg, website_url, description } = body;
 
   // Validate and sanitize avatar_svg if provided
@@ -921,7 +921,7 @@ app.post("/user/api-keys", async (c) => {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJson(c).catch(() => ({}));
   const { name, permissions, expires_at } = body;
 
   // Generate the API key
@@ -1037,7 +1037,7 @@ app.delete("/user/account", async (c) => {
     return c.json({ error: "Sign in to delete your account. API keys cannot do this." }, 401);
   }
 
-  const body = (await c.req.json().catch(() => null)) as { confirm_email?: unknown } | null;
+  const body = (await readJson(c).catch(() => null)) as { confirm_email?: unknown } | null;
   const typed = typeof body?.confirm_email === "string" ? body.confirm_email.trim().toLowerCase() : "";
 
   const supabase = getServiceSupabase();
@@ -1113,7 +1113,7 @@ app.post("/manage/playbooks", async (c) => {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
-  const body = await c.req.json().catch(() => null);
+  const body = await readJson(c).catch(() => null);
   const parsed = parseCreatePlaybookInput(body);
   if ("error" in parsed) return c.json({ error: parsed.error }, 400);
 
@@ -1249,7 +1249,7 @@ app.put("/manage/playbooks/:id", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
 
   const supabase = getServiceSupabase();
 
@@ -1340,7 +1340,7 @@ app.post("/manage/playbooks/:id/personas", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, system_prompt, metadata } = body;
 
   if (!name || !system_prompt) {
@@ -1384,7 +1384,7 @@ app.put("/manage/playbooks/:id/personas/:pid", async (c) => {
     return c.json({ error: "Persona not found" }, 404);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const supabase = getServiceSupabase();
 
   const updateData: PlaybooksUpdate = {};
@@ -1454,7 +1454,7 @@ app.post("/manage/playbooks/:id/skills", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { name, description, content, licence } = body;
 
   const nameError = validateAgentSkillName(name);
@@ -1499,7 +1499,7 @@ app.put("/manage/playbooks/:id/skills/:sid", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const supabase = getServiceSupabase();
 
   if (body.name !== undefined) {
@@ -1611,7 +1611,7 @@ app.post("/manage/playbooks/:id/mcp-servers", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJson(c).catch(() => ({}));
   const { name, description, tools, resources, transport_type, transport_config } = body;
   const supabase = getServiceSupabase();
 
@@ -1664,7 +1664,7 @@ app.put("/manage/playbooks/:id/mcp-servers/:mid", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJson(c).catch(() => ({}));
   const supabase = getServiceSupabase();
 
   if (body.transport_type !== undefined && !MCP_TRANSPORT_TYPES.has(body.transport_type)) {
@@ -1878,7 +1878,7 @@ app.post("/manage/skills/:skillId/attachments", async (c) => {
     }, 400);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const { filename, content, file_type, language, description } = body;
 
   if (!filename || !content) {
@@ -1939,7 +1939,7 @@ app.put("/manage/skills/:skillId/attachments/:attachmentId", async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const updates: SkillAttachmentsUpdate = {};
 
   // Validate filename if provided
@@ -2108,7 +2108,7 @@ app.put("/manage/playbooks/:id/memory/:key", async (c) => {
     return c.json({ error: "Playbook not found" }, 404);
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const {
     value,
     tags,

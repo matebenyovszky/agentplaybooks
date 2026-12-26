@@ -1,4 +1,4 @@
-import { createApiApp } from "@/app/api/_shared/hono";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { storedDisplayPrefix } from "@/app/api/_shared/auth";
 import {
@@ -43,7 +43,7 @@ function auditTrail(
 }
 
 app.post("/", async c => {
-  const body = await c.req.json().catch(() => null);
+  const body = await readJson(c).catch(() => null);
   const required: unknown = body?.names;
   const optional: unknown = body?.optional_names ?? [];
   const mode = body?.auth_mode ?? "api_key";

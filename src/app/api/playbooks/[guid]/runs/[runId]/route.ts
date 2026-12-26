@@ -1,5 +1,5 @@
-import { handle } from "hono/vercel";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { handle } from "@hono/vercel";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { requireAuth, validateApiKey } from "@/app/api/_shared/auth";
 import { checkPlaybookWriteAccess, getPlaybookByGuid } from "@/app/api/_shared/guards";
@@ -34,7 +34,7 @@ app.patch("/", async (c) => {
   const playbook = await authorize(c.req.raw, guid, runId);
   if (!playbook) return c.json({ error: "Unauthorized or forbidden" }, 403);
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const updates: PlaybookRunsUpdate = { updated_at: new Date().toISOString() };
   if (typeof body.name === "string" && body.name.trim()) updates.name = body.name.trim();
   if (["active", "completed", "archived"].includes(body.status)) updates.status = body.status;

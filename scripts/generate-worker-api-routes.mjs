@@ -16,7 +16,7 @@ const routes = await Promise.all(files.map(async ({ base, directory, file }) => 
   // Only native Request/Hono handlers are eligible. Next-specific handlers
   // remain explicit reservations so the optional catch-all cannot shadow them.
   const direct = !/from\s+["']next\//.test(source)
-    && (source.includes("// @worker-native") || /from\s+["']hono\/vercel["']/.test(source) || /export async function POST\(request: Request, context: RouteContext\)/.test(source));
+    && (source.includes("// @worker-native") || /from\s+["']@hono\/vercel["']/.test(source) || /export async function POST\(request: Request, context: RouteContext\)/.test(source));
   let methods = [...source.matchAll(/export\s+(?:(?:async\s+)?function|const)\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\b/g)].map((match) => match[1]);
   // The config test endpoint intentionally re-exports its parent's Hono POST.
   if (base === "api" && file.replaceAll("\\", "/") === "mcp/config/[serverId]/test/route.ts") methods = ["POST"];

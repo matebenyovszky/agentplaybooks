@@ -1,4 +1,4 @@
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { createApiApp } from "@/app/api/_shared/hono";
 import { canAccessPrivatePlaybook } from "@/app/api/_shared/auth";
 import { privateAccessRefusal } from "@/app/api/_shared/mcp-protocol";

@@ -1,5 +1,5 @@
-import { handle } from "hono/vercel";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { handle } from "@hono/vercel";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, requireAuth, validateApiKey } from "@/app/api/_shared/auth";
 import { checkPlaybookWriteAccess, getPlaybookByGuid } from "@/app/api/_shared/guards";
@@ -60,7 +60,7 @@ app.get("/", async (c) => {
 
 app.post("/", async (c) => {
   const guid = c.req.param("guid") || "";
-  const body = await c.req.json();
+  const body = await readJson(c);
   const runId = typeof body.runId === "string" ? body.runId : "";
   if (!runId) return c.json({ error: "runId is required" }, 400);
   const playbook = await getWritablePlaybook(c.req.raw, guid, runId);

@@ -6,7 +6,7 @@
  * can. User keys need `playbooks:read` or `audit:read`.
  */
 
-import { createApiApp } from "@/app/api/_shared/hono";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import {
   getAuthenticatedUser,
   validateApiKey,
@@ -255,7 +255,7 @@ async function purgePlaybookAudit(c: Context) {
   if ("error" in auth) return c.json({ error: auth.message }, auth.error);
   if (auth.role !== "owner") return c.json({ error: "Forbidden" }, 403);
 
-  const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
+  const body = await readJson(c).catch(() => ({} as Record<string, unknown>));
   const days = typeof body.days === "number" ? Math.floor(body.days) : auditRetentionDays();
   if (!days || days < 1) {
     return c.json({ error: "Retention is keep-forever; pass { days } to purge explicitly" }, 400);

@@ -1,4 +1,4 @@
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { createApiApp } from "@/app/api/_shared/hono";
 import { getUserFromAuthOrApiKey, validateApiKey } from "@/app/api/_shared/auth";
 import { getPlaybookByGuid } from "@/app/api/_shared/guards";

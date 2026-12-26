@@ -1,4 +1,4 @@
-import { createApiApp } from "@/app/api/_shared/hono";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getAuthenticatedUser } from "@/app/api/_shared/auth";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { secretNames } from "@/app/api/_shared/secret-runtime";
@@ -33,7 +33,7 @@ app.get("/", async c => {
 app.post("/", async c => {
   const access = await owner(c.req.raw, c.req.param("guid"));
   if (!access) return c.json({ error: "Playbook owner access required" }, 403);
-  const body = await c.req.json().catch(() => null);
+  const body = await readJson(c).catch(() => null);
   const fingerprint = normalizeCertificateFingerprint(body?.certificate_sha256);
   const expiresAt = body?.expires_at ?? null;
   if (typeof body?.name !== "string" || !body.name.trim() || body.name.length > 100

@@ -1,9 +1,9 @@
 import { API_VERSION, apiCompatibilityInfo } from "@/lib/api-contract";
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { managementToolset } from "@/app/api/_shared/management-toolsets";
 import { searchToolCatalog } from "@/app/api/_shared/toolsets";
 import { startMcpToolUsage, succeedMcpToolUsage, skipMcpToolUsage, finishMcpToolUsage, noteMcpUsageActor } from "@/app/api/_shared/mcp-usage";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import type { UserApiKeysRow, Playbook, PlaybooksUpdate } from "@/lib/supabase/types";
 import { getAuthenticatedUser, validateUserApiKey } from "@/app/api/_shared/auth";
@@ -202,7 +202,7 @@ app.post("/", async (c) => {
 
   let body;
   try {
-    body = await c.req.json();
+    body = await readJson(c);
   } catch {
     return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid JSON" } }, 400);
   }
