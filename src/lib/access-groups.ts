@@ -1,3 +1,4 @@
+import { recordAuditEvent } from "@/app/api/_shared/audit";
 import { getServerServiceSupabase as getServiceSupabase } from "@/lib/supabase/server";
 import type { PlaybookAccessRole } from "@/lib/audit-access";
 
@@ -7,8 +8,9 @@ import type { PlaybookAccessRole } from "@/lib/audit-access";
  *
  * A group is either local (members managed in this app) or a Microsoft Entra
  * ID group, whose memberships are copied from the `groups` claim of the
- * user's ID token at each Entra sign-in. A group share grants editor or
- * auditor, never owner.
+ * user's ID token at each Entra sign-in. A missing claim or a group overage
+ * drops Entra-derived memberships (fail closed); local groups are untouched.
+ * A group share grants editor or auditor, never owner.
  */
 
 export const GROUP_SHARE_ROLES = ["editor", "auditor"] as const;
@@ -78,6 +80,8 @@ export async function groupPlaybookRoles(
   return roles;
 }
 
+export type EntraGroupUnverifiedReason = "missing_claim" | "overage";
+
 /**
  * The group object ids an Entra ID token lists, or "overage" when the user is
  * in more groups than fit in a token (Entra then names a Graph endpoint
@@ -88,8 +92,13 @@ export async function groupPlaybookRoles(
  */
 export function entraGroupClaim(claims: Record<string, unknown> | null): string[] | "overage" | null {
   if (!claims) return null;
+  // Overage wins over a truncated or missing list: a token that cannot name
+  // every group is not evidence of membership.
+  if (claims.hasgroups === true) return "overage";
   const names = claims._claim_names;
   if (names && typeof names === "object" && "groups" in (names as Record<string, unknown>)) return "overage";
+  const sources = claims._claim_sources;
+  if (sources && typeof sources === "object" && !Array.isArray(claims.groups)) return "overage";
   if (!Array.isArray(claims.groups)) return null;
   return claims.groups.flatMap((value) => {
     const id = entraObjectId(value);
@@ -108,6 +117,114 @@ export async function syncEntraGroupMemberships(userId: string, groupIds: string
     throw new Error(`Failed to sync Entra groups: ${error.message}`);
   }
   return typeof data === "number" ? data : 0;
+}
+
+export type EntraGraphGroupResolver = (
+  userId: string,
+  claims: Record<string, unknown> | null,
+) => Promise<string[] | null>;
+
+/**
+ * Resolve Entra group object ids from Microsoft Graph.
+ *
+ * Not wired: desktop sign-in uses openid/profile/email/offline_access, the ID
+ * token is not a Graph access token, and this instance has no Graph app
+ * credential. Returns null so callers fail closed.
+ */
+export const resolveEntraGroupsFromGraph: EntraGraphGroupResolver = async () => null;
+
+async function entraMembershipGroupIds(userId: string): Promise<string[]> {
+  const { data: groups, error: groupsError } = await getServiceSupabase()
+    .from("access_groups")
+    .select("id")
+    .eq("source", "entra");
+  if (groupsError) throw new Error(`Failed to list Entra groups: ${groupsError.message}`);
+  const ids = ((groups ?? []) as Array<{ id: string }>).map((row) => row.id);
+  if (ids.length === 0) return [];
+  const { data: members, error: membersError } = await getServiceSupabase()
+    .from("access_group_members")
+    .select("group_id")
+    .eq("user_id", userId)
+    .in("group_id", ids);
+  if (membersError) throw new Error(`Failed to list Entra memberships: ${membersError.message}`);
+  return ((members ?? []) as Array<{ group_id: string }>).map((row) => row.group_id);
+}
+
+async function playbooksSharedWithGroups(groupIds: string[]): Promise<string[]> {
+  if (groupIds.length === 0) return [];
+  const { data, error } = await getServiceSupabase()
+    .from("playbook_collaborators")
+    .select("playbook_id")
+    .in("group_id", groupIds);
+  if (error) return [];
+  return [...new Set(((data ?? []) as Array<{ playbook_id: string }>).map((row) => row.playbook_id))];
+}
+
+/**
+ * Treat this user's Entra-derived memberships as stale and remove them.
+ * Local groups are not touched. Idempotent: a second call drops nothing.
+ */
+export async function expireUnverifiedEntraMemberships(
+  userId: string,
+  reason: EntraGroupUnverifiedReason,
+): Promise<number> {
+  let groupIds: string[] = [];
+  try {
+    groupIds = await entraMembershipGroupIds(userId);
+  } catch {
+    groupIds = [];
+  }
+  await syncEntraGroupMemberships(userId, []);
+  const dropped = groupIds.length;
+  console.warn(JSON.stringify({
+    event: "entra.groups_unverified",
+    reason,
+    dropped,
+    userId,
+  }));
+  if (dropped > 0) {
+    const playbookIds = await playbooksSharedWithGroups(groupIds).catch(() => []);
+    await Promise.all(playbookIds.map((playbookId) => recordAuditEvent({
+      playbook_id: playbookId,
+      operation: "entra.groups_unverified",
+      target: `reason=${reason} dropped=${dropped}`,
+      status: "success",
+      actor_type: "system",
+      actor_id: userId,
+      error_code: reason,
+    })));
+  }
+  return dropped;
+}
+
+/**
+ * Copy a verified ID token's groups, or fail closed when the claim is missing
+ * or reports overage. Graph resolution is tried first when wired; if it is
+ * not, or it fails, Entra-derived memberships are dropped.
+ */
+export async function applyEntraGroupClaim(
+  userId: string,
+  claim: string[] | "overage" | null,
+  options: {
+    claims?: Record<string, unknown> | null;
+    resolveFromGraph?: EntraGraphGroupResolver;
+  } = {},
+): Promise<number | "overage" | "absent"> {
+  if (Array.isArray(claim)) {
+    return syncEntraGroupMemberships(userId, claim);
+  }
+  const reason: EntraGroupUnverifiedReason = claim === "overage" ? "overage" : "missing_claim";
+  const resolve = options.resolveFromGraph ?? resolveEntraGroupsFromGraph;
+  try {
+    const fromGraph = await resolve(userId, options.claims ?? null);
+    if (fromGraph !== null) {
+      return syncEntraGroupMemberships(userId, fromGraph);
+    }
+  } catch {
+    // Graph is a best-effort fallback; fail closed below.
+  }
+  await expireUnverifiedEntraMemberships(userId, reason);
+  return reason === "overage" ? "overage" : "absent";
 }
 
 /** May this user manage the group: a manager of a local group, or whoever registered an Entra group? */

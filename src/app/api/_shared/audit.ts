@@ -168,6 +168,16 @@ async function insertAuditLog(row: AuditLogInsert): Promise<boolean> {
   return true;
 }
 
+/** Writes the row; resolves to whether it was written. Never throws. */
+export async function recordAuditEvent(row: AuditLogInsert): Promise<boolean> {
+  try {
+    return await insertAuditLog(row);
+  } catch (err) {
+    console.error("Failed to write audit log", err);
+    return false;
+  }
+}
+
 export function federationAuditWriter(playbookId: string, requestId?: string | null) {
   return async (event: FederationAuditEvent) => {
     try {
@@ -194,24 +204,19 @@ export async function recordSecretAudit(
   context: AuditContext,
   draft: SecretAuditDraft,
 ): Promise<boolean> {
-  try {
-    return await insertAuditLog({
-      playbook_id: context.playbookId,
-      // No federated server is involved in a vault operation.
-      mcp_server_id: null,
-      operation: draft.operation,
-      target: draft.target ?? null,
-      status: draft.status,
-      error_code: draft.reason ?? null,
-      actor_type: context.actor.type,
-      actor_id: context.actor.id,
-      secret_name: draft.secretName ?? null,
-      request_id: context.requestId ?? null,
-    });
-  } catch (err) {
-    console.error("Failed to write audit log", err);
-    return false;
-  }
+  return recordAuditEvent({
+    playbook_id: context.playbookId,
+    // No federated server is involved in a vault operation.
+    mcp_server_id: null,
+    operation: draft.operation,
+    target: draft.target ?? null,
+    status: draft.status,
+    error_code: draft.reason ?? null,
+    actor_type: context.actor.type,
+    actor_id: context.actor.id,
+    secret_name: draft.secretName ?? null,
+    request_id: context.requestId ?? null,
+  });
 }
 
 /** Response body when a plaintext release could not be recorded. */

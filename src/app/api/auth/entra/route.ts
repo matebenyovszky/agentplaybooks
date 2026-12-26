@@ -2,7 +2,7 @@
 // @worker-native
 import { accountIsActive } from "@/app/api/_shared/account-status";
 import { entraConfig, idTokenMatches, publicEntraConfig, unverifiedJwtClaims } from "@/lib/entra-sso";
-import { entraGroupClaim, syncEntraGroupMemberships } from "@/lib/access-groups";
+import { applyEntraGroupClaim, entraGroupClaim } from "@/lib/access-groups";
 
 /**
  * Microsoft Entra ID sign-in for desktop agents (see src/lib/entra-sso.ts).
@@ -19,7 +19,8 @@ import { entraGroupClaim, syncEntraGroupMemberships } from "@/lib/access-groups"
  * Each sign-in also copies the token's `groups` claim into the user's Entra
  * group memberships (src/lib/access-groups.ts), so a playbook shared with an
  * Entra group follows the directory: a silent re-sign-in confirms the
- * membership, and one that no longer lists the group ends it.
+ * membership, one that no longer lists the group ends it, and a missing
+ * claim or overage drops Entra-derived memberships at once.
  */
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" };
@@ -84,14 +85,13 @@ export async function POST(request: Request) {
   }
 
   // Supabase Auth has verified this token, so its claims can be trusted now.
-  // No group claim at all leaves the memberships as they are; they lapse on
-  // their own (ENTRA_GROUP_MAX_AGE_HOURS). A failed sync never fails the sign-in.
-  const groupClaim = entraGroupClaim(unverifiedJwtClaims(idToken));
-  let entraGroups: number | "overage" | "absent" | "error" = "absent";
-  if (groupClaim === "overage") entraGroups = "overage";
-  else if (groupClaim) {
-    entraGroups = await syncEntraGroupMemberships(session.user.id, groupClaim).catch(() => "error" as const);
-  }
+  // A missing groups claim or an overage cannot confirm membership, so Entra-
+  // derived memberships are dropped (local groups are untouched). A failed
+  // sync never fails the sign-in.
+  const claims = unverifiedJwtClaims(idToken);
+  const groupClaim = entraGroupClaim(claims);
+  const entraGroups = await applyEntraGroupClaim(session.user.id, groupClaim, { claims })
+    .catch(() => "error" as const);
 
   const expiresAt = typeof session.expires_at === "number"
     ? session.expires_at

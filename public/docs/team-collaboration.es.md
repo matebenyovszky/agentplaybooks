@@ -55,13 +55,15 @@ Compartir con un grupo solo puede conceder **Editor** o **Auditor**, nunca propi
 
 ### Pertenencia en Entra ID
 
-La pertenencia se copia del claim `groups` del ID token al iniciar sesión en el escritorio (`agentplaybooks login --entra`) y cada vez que se renueva esa sesión. Iniciar sesión en el panel web no la actualiza. Un inicio de sesión cuyo claim `groups` ya no incluye el grupo pone fin a la pertenencia. Un token sin claim `groups`, o con demasiados grupos para enumerarlos (overage), no modifica las pertenencias.
+La pertenencia se copia del claim `groups` del ID token al iniciar sesión en el escritorio (`agentplaybooks login --entra`) y cada vez que se renueva esa sesión. Iniciar sesión en el panel web no la actualiza. Un inicio de sesión cuyo claim `groups` ya no incluye el grupo pone fin a la pertenencia.
+
+Si el token no tiene el claim `groups`, o informa un overage de grupos (`_claim_names` / `_claim_sources`, o `hasgroups` — normalmente más de unos 200 grupos), las pertenencias derivadas de Entra de esa persona se tratan como caducadas y se eliminan de inmediato. Los grupos locales no se ven afectados. Los inquilinos que alcanzan el límite deben usar filtrado de grupos, roles de aplicación o **Groups assigned to the application**, para que el claim se mantenga por debajo del límite.
 
 Una pertenencia caduca 168 horas después del último inicio de sesión que la confirmó. En una instancia autoalojada, se puede cambiar con `ENTRA_GROUP_MAX_AGE_HOURS` (mínimo 1).
 
 ### Auditoría y retirada
 
-Cada cambio al compartir con un grupo se escribe en el registro de auditoría del playbook: `collaborator.invite` al crearlo y `collaborator.remove` al retirarlo, incluso cuando se elimina el grupo. Para cambiar el rol, retira el acceso y vuelve a añadirlo. El destino es `collaborator:group:<group id>`. Las altas y bajas de personas en un grupo no se registran en el registro de auditoría del playbook.
+Cada cambio al compartir con un grupo se escribe en el registro de auditoría del playbook: `collaborator.invite` al crearlo y `collaborator.remove` al retirarlo, incluso cuando se elimina el grupo. Para cambiar el rol, retira el acceso y vuelve a añadirlo. El destino es `collaborator:group:<group id>`. Las altas y bajas de personas en un grupo no se registran en el registro de auditoría del playbook, salvo cuando se eliminan pertenencias derivadas de Entra porque el token no pudo verificarlas: eso escribe `entra.groups_unverified` con el motivo (`missing_claim` o `overage`) y el número de pertenencias eliminadas.
 
 ## Por qué no se usan API keys para personas
 

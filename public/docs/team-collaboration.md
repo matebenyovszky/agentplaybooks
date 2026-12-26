@@ -55,13 +55,15 @@ A group share can grant **Editor** or **Auditor** only, never owner or co-owner.
 
 ### Entra ID membership
 
-Membership is copied from the `groups` claim of the ID token at desktop sign-in (`agentplaybooks login --entra`) and each time that session is renewed. Signing in to the web dashboard does not update it. A sign-in whose `groups` claim no longer lists the group ends the membership. A token with no `groups` claim, or with too many groups to list (overage), leaves memberships unchanged.
+Membership is copied from the `groups` claim of the ID token at desktop sign-in (`agentplaybooks login --entra`) and each time that session is renewed. Signing in to the web dashboard does not update it. A sign-in whose `groups` claim no longer lists the group ends the membership.
+
+If the token has no `groups` claim, or reports a group overage (`_claim_names` / `_claim_sources`, or `hasgroups` — typically more than about 200 groups), that user's Entra-derived memberships are treated as stale and removed at once. Local groups are not affected. Tenants that hit the limit should use group filtering, app roles, or **Groups assigned to the application**, so the claim stays under the limit.
 
 A membership lapses 168 hours after the last sign-in that confirmed it. On a self-hosted instance, set `ENTRA_GROUP_MAX_AGE_HOURS` to change this (minimum 1).
 
 ### Audit and removal
 
-Every change to a group share is written to the playbook's audit log: `collaborator.invite` when it is created and `collaborator.remove` when it is removed, including when the group is deleted. To change the role, remove the share and add it again. The target is `collaborator:group:<group id>`. People joining or leaving a group are not recorded in the playbook's audit log.
+Every change to a group share is written to the playbook's audit log: `collaborator.invite` when it is created and `collaborator.remove` when it is removed, including when the group is deleted. To change the role, remove the share and add it again. The target is `collaborator:group:<group id>`. People joining or leaving a group are not recorded in the playbook's audit log, except when Entra-derived memberships are dropped because the token could not verify them: that writes `entra.groups_unverified` with the reason (`missing_claim` or `overage`) and the number of memberships dropped.
 
 ## Why API keys are not used for people
 

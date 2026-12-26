@@ -56,13 +56,15 @@ A csoportos megosztás csak **Editor** vagy **Auditor** szerepkört adhat, tulaj
 
 ### Entra ID-tagság
 
-A tagság az ID token `groups` claimjéből másolódik át asztali bejelentkezéskor (`agentplaybooks login --entra`) és a munkamenet minden megújításakor. A webes dashboardra való bejelentkezés nem frissíti. Ha egy bejelentkezés `groups` claimje már nem sorolja fel a csoportot, a tagság megszűnik. Ha a tokenben nincs `groups` claim, vagy túl sok a csoport a felsoroláshoz (overage), a tagságok nem változnak.
+A tagság az ID token `groups` claimjéből másolódik át asztali bejelentkezéskor (`agentplaybooks login --entra`) és a munkamenet minden megújításakor. A webes dashboardra való bejelentkezés nem frissíti. Ha egy bejelentkezés `groups` claimje már nem sorolja fel a csoportot, a tagság megszűnik.
+
+Ha a tokenben nincs `groups` claim, vagy a token csoport-overage-t jelez (`_claim_names` / `_claim_sources`, vagy `hasgroups` — jellemzően körülbelül 200-nál több csoport), az adott felhasználó Entra-eredetű tagságait elavultnak tekintjük, és azonnal eltávolítjuk. A helyi csoportokat ez nem érinti. A korlátot elérő tenanteknél csoportszűrést, alkalmazásszerepköröket, vagy a **Groups assigned to the application** beállítást kell használni, hogy a claim a limit alatt maradjon.
 
 A tagság az azt megerősítő utolsó bejelentkezés után 168 órával évül el. Saját üzemeltetésű példányon ezt az `ENTRA_GROUP_MAX_AGE_HOURS` beállítással lehet módosítani (legalább 1).
 
 ### Audit és visszavonás
 
-A csoportos megosztás minden változása bekerül a playbook auditnaplójába: `collaborator.invite` a létrehozáskor és `collaborator.remove` az eltávolításkor, akkor is, ha a csoportot törlik. A szerepkör módosításához távolítsd el a megosztást, majd add hozzá újra. A célpont `collaborator:group:<group id>`. A csoporthoz való csatlakozás és a kilépés nem kerül be a playbook auditnaplójába.
+A csoportos megosztás minden változása bekerül a playbook auditnaplójába: `collaborator.invite` a létrehozáskor és `collaborator.remove` az eltávolításkor, akkor is, ha a csoportot törlik. A szerepkör módosításához távolítsd el a megosztást, majd add hozzá újra. A célpont `collaborator:group:<group id>`. A csoporthoz való csatlakozás és a kilépés nem kerül be a playbook auditnaplójába, kivéve ha az Entra-eredetű tagságokat azért dobjuk el, mert a token nem igazolta őket: ilyenkor `entra.groups_unverified` esemény íródik az okkal (`missing_claim` vagy `overage`) és az eldobott tagságok számával.
 
 ## Miért nem API-kulcsot használunk emberekhez
 
