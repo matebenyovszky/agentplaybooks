@@ -1,9 +1,9 @@
 import { API_VERSION } from "@/lib/api-contract";
 import { startMcpToolUsage, succeedMcpToolUsage, finishMcpToolUsage } from "@/app/api/_shared/mcp-usage";
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { logMcpDiscovery } from "@/app/api/_shared/mcp-observability";
 import { startMcpPerformance, parsedMcpPerformance, authorizedMcpPerformance, finishMcpPerformance } from "@/app/api/_shared/mcp-performance";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import {
   actorMayRead,
   canAccessPrivatePlaybook,
@@ -481,7 +481,7 @@ app.post("/", async (c) => {
       error: { code: -32600, message: "Missing playbook GUID" }
     }, 400);
   }
-  const body = await c.req.json();
+  const body = await readJson(c);
 
   const { method, params: rpcParams, id } = body;
   if (method === "tools/call") startMcpToolUsage(c.req.raw,

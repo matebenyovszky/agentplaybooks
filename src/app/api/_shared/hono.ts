@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { API_MAJOR_HEADER, API_REVISION_HEADER, apiVersionHeaders, apiVersionRefusal } from "@/lib/api-contract";
 import { runWithAuditRequest } from "@/lib/audit-context";
@@ -74,6 +74,16 @@ export function isAllowedOrigin(origin: string, allowedOrigins = resolveAllowedO
   } catch {
     return false;
   }
+}
+
+/**
+ * The parsed JSON request body, untyped: hono 5 returns `unknown` from
+ * `c.req.json()`, and the handlers check the fields they read one by one.
+ * Throws on malformed JSON, as `c.req.json()` does.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function readJson(c: Context): Promise<any> {
+  return c.req.json();
 }
 
 export function createApiApp(basePath?: string) {

@@ -1,5 +1,5 @@
-import { handle } from "hono/vercel";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { handle } from "@hono/vercel";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { getAuthenticatedUser, validateApiKey } from "@/app/api/_shared/auth";
 import { getPlaybookAccessRole, getPlaybookByGuid } from "@/app/api/_shared/guards";
@@ -33,7 +33,7 @@ app.post("/", async (c) => {
     : await getPlaybookByGuid(guid, user?.id || null);
   if (!playbook || (!apiKey && !user)) return c.json({ error: "Unauthorized or forbidden" }, 403);
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name) return c.json({ error: "Name is required" }, 400);
   const { data, error } = await getServiceSupabase()

@@ -7,7 +7,7 @@
  * secrets and answers 404: that is what `reveal`, rotate, delete and `proxy`
  * were doing before those files existed.
  */
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { app } from "./app";
 
 export const GET = handle(app);

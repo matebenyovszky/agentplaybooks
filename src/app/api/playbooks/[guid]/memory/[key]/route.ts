@@ -1,5 +1,5 @@
-import { handle } from "hono/vercel";
-import { createApiApp } from "@/app/api/_shared/hono";
+import { handle } from "@hono/vercel";
+import { createApiApp, readJson } from "@/app/api/_shared/hono";
 import { getServiceSupabase } from "@/app/api/_shared/supabase";
 import { requireAuth, validateApiKey } from "@/app/api/_shared/auth";
 import { checkPlaybookWriteAccess, getPlaybookByGuid } from "@/app/api/_shared/guards";
@@ -41,7 +41,7 @@ app.put("/", async (c) => {
     }
   }
 
-  const body = await c.req.json();
+  const body = await readJson(c);
   let memoryFields;
   try { memoryFields = memoryWriteFields(body); }
   catch (error) { return c.json({ error: (error as Error).message }, 400); }
