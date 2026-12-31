@@ -79,9 +79,28 @@ bundle:
   license: Apache-2.0
 ```
 
-A `commit` csak teljes hash lehet; ágat, taget vagy rövid hasht a rendszer elutasít, mert ezek az átnézés után is megváltozhatnak. A `path` és a `license` elhagyható.
+A `commit` csak teljes hash lehet; ágat, taget vagy rövid hasht a rendszer elutasít, mert ezek az átnézés után is megváltozhatnak. A `path` és a `license` elhagyható. Ha a skill a tároló más részeire is hivatkozik, azokat az `include` alatt kell felsorolni:
 
-A `get_skill` a blokkot linkkel, a csak ezt a könyvtárat letöltő `git` parancsokkal és azzal a könyvtárral együtt adja vissza, ahonnan a `SKILL.md` relatív linkjei indulnak. A Markdown-export ugyanezt mutatja. Az AgentPlaybooks magát a kódot nem tölti le és nem ellenőrzi: az tölti le, aki a skillt futtatja, és előtte érdemes átnéznie.
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r1d-fold-clothes
+  include:
+    - skills/r1d-sandwich
+```
+
+Ha a kód nincs Gitben, például letöltött csomag, lehet nyilvános `https` címen elérhető `.zip` vagy `.tar.gz` is, az SHA-256 értékével:
+
+```yaml
+bundle:
+  archive: https://example.org/skills/pour-tea.zip
+  sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+```
+
+[Saját telepítésen](./self-hosting.md#skill-csomagok) maga az archívum is eltárolható. Az AgentPlaybooks egyik módnál sem korlátozza a fájlok számát, méretét vagy a könyvtármélységet.
+
+A `get_skill` a blokkot linkkel, a letöltő parancsokkal és azzal a könyvtárral együtt adja vissza, ahonnan a `SKILL.md` relatív linkjei indulnak. A Markdown-export ugyanezt mutatja. Az AgentPlaybooks a kódot nem futtatja és nem nézi át, magától pedig semmit nem tölt le: az tölti le, aki a skillt futtatja, és előtte érdemes átnéznie.
 
 Teljes példa: [Unitree R1-7a kezdőcsomag](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort).
 

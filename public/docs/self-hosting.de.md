@@ -222,6 +222,39 @@ Der [Leitfaden für selbst gehostetes mTLS](./self-hosted-mtls.md) behandelt
 nginx, Caddy und Traefik, ein Beispiel `deploy/self-host/docker-compose.mtls.yml`
 und openssl-Befehle für eine Test-CA. Ungarisch: [Önhosztolt mTLS](./self-hosted-mtls.hu.md).
 
+### Skill-Pakete
+
+Roboter-Skills können aus Hunderten Dateien mit großen Binärmodellen bestehen. Eine selbst gehostete Instanz speichert das ganze Verzeichnis eines solchen Skills als eine `.zip`- oder `.tar.gz`-Datei auf der eigenen Festplatte, ohne Grenze für Größe, Dateianzahl oder Verzeichnistiefe. Der gehostete Dienst hat keine Festplatte und nimmt nur [Verweise](./skills.md#große-code-pakete) an.
+
+Zum Hochladen brauchen Sie einen Schlüssel mit `skills:write`. `-h` ersetzt Links auf benachbarte Skills durch die Dateien selbst:
+
+```bash
+tar -czhf r1d-chess.tar.gz r1d-chess
+curl -f -T r1d-chess.tar.gz -X POST \
+  -H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY" \
+  https://agents.example.org/api/playbooks/<guid>/bundles
+```
+
+Die Antwort enthält den `bundle:`-Block für das Frontmatter des Skills. `path` ist das Verzeichnis im Archiv:
+
+```yaml
+bundle:
+  archive: <sha256>.tar.gz
+  path: r1d-chess
+```
+
+`get_skill` liefert danach die Befehle zum Herunterladen und Entpacken. Wer die Skills des Playbooks lesen darf, darf auch das Archiv herunterladen.
+
+- Ein Upload muss innerhalb von fünf Minuten fertig sein, dem Limit von Node für eine Anfrage. Auch ein vorgeschalteter Reverse Proxy kann die Größe begrenzen; setzen Sie in nginx `client_max_body_size 0`.
+- Es gibt kein Kontingent: Wer Skills bearbeiten darf, kann die Festplatte füllen.
+- `scripts/self-host/backup.sh` sichert dieses Volume nicht. Sichern Sie es getrennt:
+
+```bash
+docker compose exec -T app tar -C /data/skill-bundles -cf - . > skill-bundles.tar
+```
+
+- Ein Archiv gehört zu einem Playbook. Beim Kopieren eines Playbooks wird es nicht mitkopiert, und nach dem Löschen bleibt das nach der Playbook-ID benannte Verzeichnis auf dem Volume.
+
 ### Ausführen
 
 ```bash
@@ -273,6 +306,7 @@ Historie kann die Kerntabellen nicht anlegen.
 | `AUDIT_SYSLOG_URL` | Nein | Optionaler RFC-5424-Forwarder: `udp://host:514`, `tcp://host:514` oder `tls://host:6514`. Standardmäßig aus. |
 | `AUDIT_SIEM_WEBHOOK_URL` | Nein | Optionaler HTTPS-POST jedes Audit-Ereignisses. Standardmäßig aus. Erfordert `AUDIT_SIEM_WEBHOOK_SECRET` (≥32 zufällige Bytes, kein Passwort) für einen HMAC-Header `X-Audit-Signature`. |
 | `NO_EGRESS` | Nein | Setzen Sie es auf einer Air-Gapped-Instanz auf `true`, um optionale ausgehende Aufrufe (derzeit: Suche in der MCP-Registry) zu deaktivieren, es sei denn, `MCP_REGISTRY_URL` zeigt auf einen internen Spiegel. Nicht gesetzt bleibt der gehostete Standard erhalten. |
+| `SKILL_BUNDLE_DIR` | Nein | Verzeichnis für hochgeladene Skill-Pakete. Die mitgelieferte `docker-compose.yml` setzt es auf ein Volume. Nicht gesetzt oder leer lehnt Uploads ab. Siehe [Skill-Pakete](#skill-pakete). |
 | `MCP_REGISTRY_URL` | Nein | Überschreibung für `GET /api/mcp-registry/search`. Nicht gesetzt wird die offizielle Registry verwendet. Leer deaktiviert sie. Eine interne URL wird auch bei `NO_EGRESS=true` verwendet. |
 | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | Nein | Microsoft-Entra-ID-Single-Sign-on für Desktop-Agents (`POST /api/auth/entra`). Beide müssen GUIDs sein, und die Client-ID muss diejenige sein, die der `azure`-Provider von Supabase Auth verwendet. Nicht gesetzt deaktiviert den Endpunkt. Siehe [Desktop-Agents mit Single Sign-on](#desktop-agents-mit-single-sign-on-hermes-cli). |
 | `MTLS_MODE` | Nein | Zertifikatsauthentifizierung für Secret-Clients. Standard `cloudflare` (gehostete Produktion). Setzen Sie `proxy` hinter einem TLS-Terminator, der Client-Zertifikate prüft; `off` deaktiviert die Zertifikatsauthentifizierung. Unbekannte Werte schlagen sicher fehl. Siehe [Selbst gehostetes mTLS](./self-hosted-mtls.md). |

@@ -455,7 +455,7 @@ export function formatAsMarkdown(playbook: PlaybookWithExports): string {
             // client that already knows the key will look at.
             const demonstrations = skillDemonstrationsMarkdown(skill.content, { headingLevel: 4 });
             if (demonstrations) md += `${demonstrations}\n\n`;
-            const bundle = skillBundleMarkdown(skill.content, { headingLevel: 4 });
+            const bundle = skillBundleMarkdown(skill.content, playbook.guid, { headingLevel: 4 });
             if (bundle) md += `${bundle}\n\n`;
             if (skill.content) md += `**Content:**\n\n${skill.content}\n\n`;
         }

@@ -7,13 +7,14 @@
 
 import { useMemo } from "react";
 import { AlertTriangle, ExternalLink, GitCommitHorizontal } from "lucide-react";
-import { readSkillBundle, resolveSkillBundle } from "@/lib/skill-bundle";
+import { readSkillBundle } from "@/lib/skill-bundle";
 
 export function BundlePreview({ content }: { content: string }) {
   const { bundle, errors } = useMemo(() => readSkillBundle(content), [content]);
-  const resolved = useMemo(() => (bundle ? resolveSkillBundle(bundle) : null), [bundle]);
 
-  if (!resolved && errors.length === 0) return null;
+  const source = bundle && ("archive" in bundle ? bundle.archive : bundle.repository);
+
+  if (!bundle && errors.length === 0) return null;
 
   return (
     <div className="border-t border-neutral-200 dark:border-slate-700/50 pt-4 mt-4">
@@ -22,21 +23,25 @@ export function BundlePreview({ content }: { content: string }) {
         Code bundle
       </p>
 
-      {resolved && (
+      {bundle && (
         <div className="rounded-lg border border-neutral-200 dark:border-slate-700/50 bg-neutral-50 dark:bg-slate-900/70 p-3">
-          <a
-            href={resolved.url}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="text-sm text-purple-500 hover:text-purple-400 inline-flex items-center gap-1.5 break-all"
-          >
-            {resolved.repository}
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-          </a>
+          {source?.startsWith("https://") ? (
+            <a
+              href={source}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-sm text-purple-500 hover:text-purple-400 inline-flex items-center gap-1.5 break-all"
+            >
+              {source}
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            </a>
+          ) : (
+            <p className="text-sm text-neutral-900 dark:text-slate-200">Archive stored in this playbook</p>
+          )}
           <p className="text-xs font-mono text-neutral-500 dark:text-slate-500 mt-1 break-all">
-            {resolved.commit.slice(0, 12)}
-            {resolved.path && ` · ${resolved.path}`}
-            {resolved.license && ` · ${resolved.license}`}
+            {("commit" in bundle ? bundle.commit : bundle.sha256).slice(0, 12)}
+            {bundle.path && ` · ${bundle.path}`}
+            {bundle.license && ` · ${bundle.license}`}
           </p>
         </div>
       )}

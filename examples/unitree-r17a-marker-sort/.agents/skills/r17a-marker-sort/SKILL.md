@@ -15,7 +15,7 @@ metadata:
 > Copied from [Unitree RobotSkills](https://github.com/unitreerobotics/unitree_robotskills/tree/30087851a2ef1548a9488719763083a18cd6e7c0/skills/r17a-marker-sort) under Apache-2.0 (`LICENSE.txt`). Changed by AgentPlaybooks: the `license` and `bundle` frontmatter and this note. The code in `src/`, `docs/` and `config/` is not in this playbook. Fetch it at the pinned commit, and read every relative link below from `unitree_robotskills-30087851a2ef/skills/r17a-marker-sort/`:
 >
 > ```bash
-> git clone --filter=blob:none --no-checkout https://github.com/unitreerobotics/unitree_robotskills unitree_robotskills-30087851a2ef
+> [ -d unitree_robotskills-30087851a2ef ] || git clone --filter=blob:none --no-checkout https://github.com/unitreerobotics/unitree_robotskills unitree_robotskills-30087851a2ef
 > git -C unitree_robotskills-30087851a2ef checkout 30087851a2ef1548a9488719763083a18cd6e7c0 -- skills/r17a-marker-sort
 > ```
 >

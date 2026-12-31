@@ -29,7 +29,7 @@ npx @agentplaybooks/cli@latest sync examples/unitree-r17a-marker-sort --target=c
 Then fetch the pinned code (about 1 MB, instead of the full 300 MB library):
 
 ```bash
-git clone --filter=blob:none --no-checkout https://github.com/unitreerobotics/unitree_robotskills unitree_robotskills-30087851a2ef
+[ -d unitree_robotskills-30087851a2ef ] || git clone --filter=blob:none --no-checkout https://github.com/unitreerobotics/unitree_robotskills unitree_robotskills-30087851a2ef
 git -C unitree_robotskills-30087851a2ef checkout 30087851a2ef1548a9488719763083a18cd6e7c0 -- skills/r17a-marker-sort
 ```
 

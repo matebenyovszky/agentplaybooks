@@ -49,6 +49,10 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# Uploaded skill bundles (SKILL_BUNDLE_DIR). Created here so that a volume
+# mounted on it is writable by the unprivileged user.
+RUN mkdir -p /data/skill-bundles && chown nextjs:nodejs /data/skill-bundles
+
 USER nextjs
 
 EXPOSE 3000

@@ -499,7 +499,7 @@ export const PLAYBOOK_TOOLS: McpTool[] = [
       properties: {
         name: { type: "string", description: "Agent Skills-compatible name (lowercase kebab-case, e.g. data-analyzer)" },
         description: { type: "string", description: "What the skill does and when the agent should use it" },
-        content: { type: "string", description: "The SKILL.md document. Its YAML frontmatter may carry a demonstrations list of {provider, ref, fidelity, role, title, sha256, segments}, where segments are {start, end, label, comment} in seconds; the list order is the order the demonstrations are performed in. Code too large to attach goes in a bundle block of {repository, commit, path, license}, where commit is a full hash. A malformed block is rejected." },
+        content: { type: "string", description: "The SKILL.md document. Its YAML frontmatter may carry a demonstrations list of {provider, ref, fidelity, role, title, sha256, segments}, where segments are {start, end, label, comment} in seconds; the list order is the order the demonstrations are performed in. Code too large to attach goes in a bundle block: {repository, commit, path, include, license} with a full commit hash, or {archive, sha256, path, license}. A malformed block is rejected." },
         priority: { type: "number", description: "Priority level (default 50)" },
       },
       required: ["name", "content"],

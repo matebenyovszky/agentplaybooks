@@ -8,17 +8,18 @@ import { bundleError, parseSkillBundle, readSkillBundle, resolveSkillBundle } fr
 
 const COMMIT = "30087851a2ef1548a9488719763083a18cd6e7c0";
 const REPOSITORY = "https://github.com/unitreerobotics/unitree_robotskills";
+const SHA = "ab".repeat(32);
 const valid = { repository: REPOSITORY, commit: COMMIT, path: "skills/r17a-marker-sort", license: "Apache-2.0" };
 
 describe("bundle frontmatter", () => {
   it("resolves to a pinned link and commands that fetch only the skill", () => {
     const { bundle, errors } = parseSkillBundle(valid);
     expect(errors).toEqual([]);
-    expect(resolveSkillBundle(bundle!)).toEqual({
+    expect(resolveSkillBundle(bundle!, "arm-guid")).toEqual({
       ...valid,
       url: `${REPOSITORY}/tree/${COMMIT}/skills/r17a-marker-sort`,
       fetch: [
-        `git clone --filter=blob:none --no-checkout ${REPOSITORY} unitree_robotskills-30087851a2ef`,
+        `[ -d unitree_robotskills-30087851a2ef ] || git clone --filter=blob:none --no-checkout ${REPOSITORY} unitree_robotskills-30087851a2ef`,
         `git -C unitree_robotskills-30087851a2ef checkout ${COMMIT} -- skills/r17a-marker-sort`,
       ],
       directory: "unitree_robotskills-30087851a2ef/skills/r17a-marker-sort",
@@ -27,7 +28,7 @@ describe("bundle frontmatter", () => {
 
   it("takes the whole repository when no path is given", () => {
     const { bundle } = parseSkillBundle({ repository: "https://git.example.org/team/arm.git", commit: COMMIT });
-    const resolved = resolveSkillBundle(bundle!);
+    const resolved = resolveSkillBundle(bundle!, "arm-guid");
     expect(resolved.url).toBe("https://git.example.org/team/arm");
     expect(resolved.directory).toBe("arm-30087851a2ef");
     expect(resolved.fetch[1]).toMatch(/ -- \.$/);
@@ -47,6 +48,44 @@ describe("bundle frontmatter", () => {
 
   it.each(["../other", "/etc", "a/../../b", "-rf", "a b", "a;b", "a`id`", ""])("rejects the path %j", (value) => {
     expect(parseSkillBundle({ ...valid, path: value }).errors.join()).toContain("bundle.path");
+  });
+
+  it("fetches the sibling paths a skill links to", () => {
+    const { bundle } = parseSkillBundle({ ...valid, include: ["skills/r1d-sandwich", "LICENSE"] });
+    expect(resolveSkillBundle(bundle!, "arm-guid").fetch[1])
+      .toMatch(/ -- skills\/r17a-marker-sort skills\/r1d-sandwich LICENSE$/);
+    for (const include of ["skills/a", ["../a"], ["a;b"], [1], Array(21).fill("a")]) {
+      expect(parseSkillBundle({ ...valid, include }).errors.join()).toContain("bundle.include");
+    }
+  });
+
+  it("downloads an archive URL without credentials and checks its digest before unpacking", () => {
+    const { bundle } = parseSkillBundle({ archive: "https://example.org/pour-tea.zip", sha256: SHA, path: "pour-tea" });
+    const resolved = resolveSkillBundle(bundle!, "arm-guid");
+    expect(resolved.fetch).toEqual([
+      "curl -fL -o bundle-abababababab.zip https://example.org/pour-tea.zip",
+      `echo "${SHA}  bundle-abababababab.zip" | sha256sum -c - && mkdir -p bundle-abababababab && unzip -q -o bundle-abababababab.zip -d bundle-abababababab`,
+    ]);
+    expect(resolved.directory).toBe("bundle-abababababab/pour-tea");
+  });
+
+  it("downloads a stored archive from the skill's own playbook with the playbook key", () => {
+    const { bundle } = parseSkillBundle({ archive: `${SHA}.tar.gz` });
+    const resolved = resolveSkillBundle(bundle!, "arm-guid");
+    expect(resolved.url).toMatch(new RegExp(`/api/playbooks/arm-guid/bundles/${SHA}\\.tar\\.gz$`));
+    expect(resolved.fetch[0]).toContain('-H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY"');
+    expect(resolved.fetch[1]).toContain("tar -xzf");
+  });
+
+  it.each([
+    [{ archive: "https://example.org/a.zip" }, "bundle.sha256"],
+    [{ archive: "http://example.org/a.zip", sha256: SHA }, "bundle.archive"],
+    [{ archive: "https://example.org/a.exe", sha256: SHA }, "bundle.archive"],
+    [{ archive: "https://example.org/a.zip?x=$(id)", sha256: SHA }, "bundle.archive"],
+    [{ archive: `${SHA}.zip`, sha256: "0".repeat(64) }, "bundle.sha256"],
+    [{ ...valid, archive: `${SHA}.zip` }, "not both"],
+  ])("rejects the archive %j", (raw, message) => {
+    expect(parseSkillBundle(raw).errors.join()).toContain(message);
   });
 
   it("leaves a skill without a bundle alone", () => {
@@ -78,14 +117,15 @@ describe("the Unitree R1-7a starter", () => {
     const content = read("r17a-marker-sort");
     const { bundle } = readSkillBundle(content);
     const readme = readFileSync("examples/unitree-r17a-marker-sort/README.md", "utf8");
-    const resolved = resolveSkillBundle(bundle!);
+    expect(bundle).toMatchObject({ commit: COMMIT });
+    const resolved = resolveSkillBundle(bundle!, "arm-guid");
     for (const command of resolved.fetch) {
       expect(content).toContain(command);
       expect(readme).toContain(command);
     }
     expect(content).toContain(`${resolved.directory}/`);
     expect(JSON.parse(read("r17a-site-setup", "templates/site-calibration.json"))).toMatchObject({
-      status: "not_calibrated", bundle_commit: bundle!.commit, calib: null,
+      status: "not_calibrated", bundle_commit: COMMIT, calib: null,
     });
   });
 

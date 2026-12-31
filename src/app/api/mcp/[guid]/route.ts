@@ -1363,7 +1363,7 @@ use_secret_write({
             result = {
               ...data,
               ...(demonstrations.length > 0 ? { demonstrations: demonstrations.map(resolveDemonstration) } : {}),
-              ...(bundle ? { bundle: resolveSkillBundle(bundle) } : {}),
+              ...(bundle ? { bundle: resolveSkillBundle(bundle, playbook.id) } : {}),
             };
             break;
           }
