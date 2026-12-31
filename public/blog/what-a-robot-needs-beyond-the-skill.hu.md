@@ -85,10 +85,8 @@ amit átnéztél.
 Egy skill kódját háromféleképpen hozhatod be:
 
 - **Gitből**, rögzített committal, ahogy fent.
-- **Nyilvános letöltésből**, ZIP vagy tar.gz fájlként, SHA-256 ellenőrzőösszeggel.
-  Ez a csomagként megosztott skilleknek való.
-- **A saját szerveredről.** Ha [magad üzemelteted](/docs/self-hosting) az
-  AgentPlaybookst, ott a teljes csomagot is tárolhatod.
+- **Nyilvános letöltésből**, ZIP vagy tar.gz fájlként, SHA-256 ellenőrzőösszeggel. Ez a csomagként megosztott skilleknek való.
+- **A saját szerveredről.** Ha [magad üzemelteted](/docs/self-hosting) az AgentPlaybookst, ott a teljes csomagot is tárolhatod.
 
 Egyiknél sem korlátozzuk a fájlok számát, méretét vagy a mappák mélységét. Ez azért
 fontos, mert a robotskillek nagyok: a Unitree tárában a legnagyobb több mint 500
@@ -124,15 +122,9 @@ nem rögzíti, az továbbra is a robot saját naplóiba való.
 
 ## Amit még nem tudunk
 
-- **Megmutatni egy robotot, amint playbookból végez valódi munkát.** Még egyet sem
-  futtattunk végig, sem szimulációban, sem hardveren. A mintának csak a betöltését
-  és a szerkezetét ellenőriztük.
-- **Robotot mozgatni vagy megállítani.** Egy playbook kimondhatja, hogy a fizikai
-  műveletekhez jóváhagyás kell, és hogy kötelező a vészleállító. Ezt a gépen semmi
-  sem kényszeríti ki benne. Ez továbbra is a robot vezérlőjének és a mellette álló
-  embernek a dolga.
-- **Megmondani, melyik skill melyik robothoz illik.** A playbookban még nincs
-  robotprofil, ezért semmi sem figyelmeztet, ha egy skill másik karhoz készült.
+- **Megmutatni egy robotot, amint playbookból végez valódi munkát.** Még egyet sem futtattunk végig, sem szimulációban, sem hardveren. A mintának csak a betöltését és a szerkezetét ellenőriztük.
+- **Robotot mozgatni vagy megállítani.** Egy playbook kimondhatja, hogy a fizikai műveletekhez jóváhagyás kell, és hogy kötelező a vészleállító. Ezt a gépen semmi sem kényszeríti ki benne. Ez továbbra is a robot vezérlőjének és a mellette álló embernek a dolga.
+- **Megmondani, melyik skill melyik robothoz illik.** A playbookban még nincs robotprofil, ezért semmi sem figyelmeztet, ha egy skill másik karhoz készült.
 - **Másik robothoz igazítani egy skillt.** Ezen az OpenSauce dolgozik.
 
 ## Merre tart ez

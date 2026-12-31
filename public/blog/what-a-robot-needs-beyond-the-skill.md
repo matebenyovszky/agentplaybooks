@@ -84,10 +84,8 @@ reviewed should be what runs.
 There are three ways to bring in a skill's code:
 
 - **From Git**, at a fixed commit, as above.
-- **From a public download**, as a ZIP or tar.gz file with its SHA-256, for skills
-  that are shared as packages.
-- **From your own server.** If you [self-host](/docs/self-hosting) AgentPlaybooks,
-  you can store the whole package there.
+- **From a public download**, as a ZIP or tar.gz file with its SHA-256, for skills that are shared as packages.
+- **From your own server.** If you [self-host](/docs/self-hosting) AgentPlaybooks, you can store the whole package there.
 
 We set no limit on the number of files, their size or the folder depth in any of the
 three. That matters, because robot skills are large: the biggest one in Unitree's
@@ -123,14 +121,9 @@ which still belongs in the robot's own logs.
 
 ## What we cannot do yet
 
-- **Show a robot doing a real job from a playbook.** We have not run one end to
-  end, in simulation or on hardware. The starter has been checked for loading and
-  structure only.
-- **Move or stop a robot.** A playbook can declare that physical actions need
-  approval and that an emergency stop is required. Nothing in it enforces that on
-  the machine. The robot's controller and a person beside it still do.
-- **Tell you which skill fits which robot.** There is no robot profile in the
-  playbook yet, so nothing warns you that a skill was written for another arm.
+- **Show a robot doing a real job from a playbook.** We have not run one end to end, in simulation or on hardware. The starter has been checked for loading and structure only.
+- **Move or stop a robot.** A playbook can declare that physical actions need approval and that an emergency stop is required. Nothing in it enforces that on the machine. The robot's controller and a person beside it still do.
+- **Tell you which skill fits which robot.** There is no robot profile in the playbook yet, so nothing warns you that a skill was written for another arm.
 - **Adapt a skill to a different robot.** That is what OpenSauce works on.
 
 ## Where this goes

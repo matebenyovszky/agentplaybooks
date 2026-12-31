@@ -86,10 +86,8 @@ laufen, was Sie geprüft haben.
 Der Code eines Skills lässt sich auf drei Wegen einbinden:
 
 - **Aus Git**, mit festem Commit, wie oben.
-- **Aus einem öffentlichen Download**, als ZIP- oder tar.gz-Datei mit SHA-256-Prüfsumme,
-  für Skills, die als Paket geteilt werden.
-- **Vom eigenen Server.** Wenn Sie AgentPlaybooks
-  [selbst hosten](/docs/self-hosting), können Sie dort das ganze Paket speichern.
+- **Aus einem öffentlichen Download**, als ZIP- oder tar.gz-Datei mit SHA-256-Prüfsumme, für Skills, die als Paket geteilt werden.
+- **Vom eigenen Server.** Wenn Sie AgentPlaybooks [selbst hosten](/docs/self-hosting), können Sie dort das ganze Paket speichern.
 
 Bei keinem der drei Wege begrenzen wir die Anzahl der Dateien, ihre Größe oder die
 Ordnertiefe. Das ist wichtig, denn Roboter-Skills sind groß: Der größte in der
@@ -127,16 +125,9 @@ Roboters.
 
 ## Was wir noch nicht können
 
-- **Einen Roboter zeigen, der eine echte Aufgabe aus einem Playbook erledigt.** Wir
-  haben noch keine von Anfang bis Ende ausgeführt, weder in der Simulation noch auf
-  Hardware. Beim Starter wurden nur Laden und Struktur geprüft.
-- **Einen Roboter bewegen oder stoppen.** Ein Playbook kann festlegen, dass physische
-  Aktionen eine Freigabe brauchen und ein Not-Halt vorgeschrieben ist. Nichts darin
-  setzt das an der Maschine durch. Das bleibt Aufgabe der Robotersteuerung und eines
-  Menschen daneben.
-- **Sagen, welcher Skill zu welchem Roboter passt.** Im Playbook gibt es noch kein
-  Roboterprofil. Nichts warnt Sie also, wenn ein Skill für einen anderen Arm
-  geschrieben wurde.
+- **Einen Roboter zeigen, der eine echte Aufgabe aus einem Playbook erledigt.** Wir haben noch keine von Anfang bis Ende ausgeführt, weder in der Simulation noch auf Hardware. Beim Starter wurden nur Laden und Struktur geprüft.
+- **Einen Roboter bewegen oder stoppen.** Ein Playbook kann festlegen, dass physische Aktionen eine Freigabe brauchen und ein Not-Halt vorgeschrieben ist. Nichts darin setzt das an der Maschine durch. Das bleibt Aufgabe der Robotersteuerung und eines Menschen daneben.
+- **Sagen, welcher Skill zu welchem Roboter passt.** Im Playbook gibt es noch kein Roboterprofil. Nichts warnt Sie also, wenn ein Skill für einen anderen Arm geschrieben wurde.
 - **Einen Skill an einen anderen Roboter anpassen.** Daran arbeitet OpenSauce.
 
 ## Wohin das führt

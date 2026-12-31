@@ -84,10 +84,8 @@ lo que se ejecute.
 Hay tres formas de incorporar el código de un skill:
 
 - **Desde Git**, en un commit fijo, como arriba.
-- **Desde una descarga pública**, como archivo ZIP o tar.gz con su SHA-256, para skills
-  que se comparten como paquetes.
-- **Desde tu propio servidor.** Si [alojas tú mismo](/docs/self-hosting)
-  AgentPlaybooks, puedes guardar allí el paquete completo.
+- **Desde una descarga pública**, como archivo ZIP o tar.gz con su SHA-256, para skills que se comparten como paquetes.
+- **Desde tu propio servidor.** Si [alojas tú mismo](/docs/self-hosting) AgentPlaybooks, puedes guardar allí el paquete completo.
 
 En ninguna de las tres limitamos el número de archivos, su tamaño ni la profundidad de
 las carpetas. Es importante, porque los skills para robots son grandes: el mayor de la
@@ -124,15 +122,9 @@ sigue correspondiendo a los registros del propio robot.
 
 ## Lo que todavía no podemos hacer
 
-- **Mostrar un robot haciendo un trabajo real desde un playbook.** Aún no hemos
-  ejecutado ninguno de principio a fin, ni en simulación ni en hardware. Del ejemplo
-  solo se han comprobado la carga y la estructura.
-- **Mover o detener un robot.** Un playbook puede declarar que las acciones físicas
-  necesitan aprobación y que se exige una parada de emergencia. Nada en él lo impone
-  en la máquina. Eso sigue en manos del controlador del robot y de una persona a su
-  lado.
-- **Decirte qué skill encaja con qué robot.** El playbook todavía no tiene un perfil
-  del robot, así que nada te avisa de que un skill se escribió para otro brazo.
+- **Mostrar un robot haciendo un trabajo real desde un playbook.** Aún no hemos ejecutado ninguno de principio a fin, ni en simulación ni en hardware. Del ejemplo solo se han comprobado la carga y la estructura.
+- **Mover o detener un robot.** Un playbook puede declarar que las acciones físicas necesitan aprobación y que se exige una parada de emergencia. Nada en él lo impone en la máquina. Eso sigue en manos del controlador del robot y de una persona a su lado.
+- **Decirte qué skill encaja con qué robot.** El playbook todavía no tiene un perfil del robot, así que nada te avisa de que un skill se escribió para otro brazo.
 - **Adaptar un skill a otro robot.** En eso trabaja OpenSauce.
 
 ## Hacia dónde va esto
