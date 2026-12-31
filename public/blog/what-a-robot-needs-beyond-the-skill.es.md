@@ -79,11 +79,29 @@ bundle:
 
 Las instrucciones están en el playbook y el código se queda con quienes lo mantienen.
 El commit es fijo porque este código puede mover un brazo: lo que revisaste debe ser
-lo que se ejecute. AgentPlaybooks no descarga ni comprueba el código. De eso se
-encarga quien ejecuta el skill, que debería leerlo antes.
+lo que se ejecute.
 
-El mismo bloque sirve para cualquier biblioteca que publique sus skills en un
-repositorio Git. Nuestro
+Hay tres formas de incorporar el código de un skill:
+
+- **Desde Git**, en un commit fijo, como arriba.
+- **Desde una descarga pública**, como archivo ZIP o tar.gz con su SHA-256, para skills
+  que se comparten como paquetes.
+- **Desde tu propio servidor.** Si [alojas tú mismo](/docs/self-hosting)
+  AgentPlaybooks, puedes guardar allí el paquete completo.
+
+En ninguna de las tres limitamos el número de archivos, su tamaño ni la profundidad de
+las carpetas. Es importante, porque los skills para robots son grandes: el mayor de la
+biblioteca de Unitree tiene más de 500 archivos. Comprobamos los 16 mediante referencia
+a Git, y guardamos y recuperamos los 16 en un sistema de prueba autoalojado. Los
+archivos volvieron idénticos. En el servicio que alojamos nosotros, el código siempre
+se referencia y nunca lo guardamos.
+
+Eso es lo que queremos ser: la plataforma que hay debajo, donde los skills de cualquier
+biblioteca se encuentran con el agente que los usa. Todavía no hemos probado ningún
+paquete de OpenSauce.
+
+AgentPlaybooks no ejecuta ni revisa el código. Lo descarga quien ejecuta el skill, que
+debería leerlo antes. Nuestro
 [ejemplo para el R1-7a](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort)
 está completo: incluye el skill de Unitree, un skill propio de puesta a punto y reglas
 sobre cuándo debe quedarse quieto el brazo.

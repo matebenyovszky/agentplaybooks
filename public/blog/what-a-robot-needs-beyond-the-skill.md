@@ -79,11 +79,28 @@ bundle:
 
 The instructions sit in the playbook, and the code stays with the people who
 maintain it. The commit is fixed because this code can move an arm: what you
-reviewed should be what runs. AgentPlaybooks does not download or check the code.
-Whoever runs the skill does that, and should read it first.
+reviewed should be what runs.
 
-The same block works for any library that publishes its skills in a Git
-repository. Our
+There are three ways to bring in a skill's code:
+
+- **From Git**, at a fixed commit, as above.
+- **From a public download**, as a ZIP or tar.gz file with its SHA-256, for skills
+  that are shared as packages.
+- **From your own server.** If you [self-host](/docs/self-hosting) AgentPlaybooks,
+  you can store the whole package there.
+
+We set no limit on the number of files, their size or the folder depth in any of the
+three. That matters, because robot skills are large: the biggest one in Unitree's
+library has more than 500 files. We checked all 16 by Git reference, and stored and
+retrieved all 16 on a self-hosted test build. The files came back identical. On the
+hosted service, the code is always referenced and never stored by us.
+
+This is the part we want to be: the platform underneath, where skills from any
+library can meet the agent that uses them. We have not tried a package from OpenSauce
+yet.
+
+AgentPlaybooks does not run or review the code. Whoever runs the skill downloads it,
+and should read it first. Our
 [R1-7a starter](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort)
 is a complete example, with Unitree's skill, a site setup skill of our own, and
 rules for when the arm must stay still.

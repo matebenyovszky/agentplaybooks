@@ -80,11 +80,29 @@ bundle:
 
 Az utasítások a playbookban vannak, a kód pedig azoknál marad, akik karbantartják.
 A commit azért rögzített, mert ez a kód egy robotkart mozgathat: annak kell futnia,
-amit átnéztél. Az AgentPlaybooks nem tölti le és nem ellenőrzi a kódot. Ezt az
-végzi, aki a skillt futtatja, és előtte érdemes elolvasnia.
+amit átnéztél.
 
-Ugyanez a blokk minden olyan tárral működik, amely Git-repóban teszi közzé a
-skilljeit. Az [R1-7a mintánk](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort)
+Egy skill kódját háromféleképpen hozhatod be:
+
+- **Gitből**, rögzített committal, ahogy fent.
+- **Nyilvános letöltésből**, ZIP vagy tar.gz fájlként, SHA-256 ellenőrzőösszeggel.
+  Ez a csomagként megosztott skilleknek való.
+- **A saját szerveredről.** Ha [magad üzemelteted](/docs/self-hosting) az
+  AgentPlaybookst, ott a teljes csomagot is tárolhatod.
+
+Egyiknél sem korlátozzuk a fájlok számát, méretét vagy a mappák mélységét. Ez azért
+fontos, mert a robotskillek nagyok: a Unitree tárában a legnagyobb több mint 500
+fájlból áll. Mind a 16-ot ellenőriztük Git-hivatkozással, és mind a 16-ot eltároltuk,
+majd visszatöltöttük egy saját üzemeltetésű tesztrendszeren. A fájlok változatlanul
+jöttek vissza. Az általunk üzemeltetett szolgáltatásban a kódra mindig csak
+hivatkozunk, sosem tároljuk.
+
+Ez az, amivé válni szeretnénk: a platform a skillek mögött, ahol bármelyik tár
+skillje találkozhat az őt használó agenttel. OpenSauce-csomagot még nem próbáltunk.
+
+Az AgentPlaybooks nem futtatja és nem nézi át a kódot. Az tölti le, aki a skillt
+futtatja, és előtte érdemes elolvasnia. Az
+[R1-7a mintánk](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort)
 teljes példa: benne van a Unitree skillje, egy saját helyszíni beállító skill, és
 az, hogy mikor kell a karnak mozdulatlannak maradnia.
 

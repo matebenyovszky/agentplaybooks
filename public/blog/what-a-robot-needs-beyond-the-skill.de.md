@@ -81,11 +81,29 @@ bundle:
 
 Die Anleitung liegt im Playbook, der Code bleibt bei denen, die ihn pflegen. Der
 Commit ist fixiert, weil dieser Code einen Arm bewegen kann: Es soll genau das
-laufen, was Sie geprüft haben. AgentPlaybooks lädt den Code weder herunter noch prüft
-es ihn. Das übernimmt, wer den Skill ausführt, und sollte ihn vorher lesen.
+laufen, was Sie geprüft haben.
 
-Derselbe Block funktioniert mit jeder Bibliothek, die ihre Skills in einem
-Git-Repository veröffentlicht. Unser
+Der Code eines Skills lässt sich auf drei Wegen einbinden:
+
+- **Aus Git**, mit festem Commit, wie oben.
+- **Aus einem öffentlichen Download**, als ZIP- oder tar.gz-Datei mit SHA-256-Prüfsumme,
+  für Skills, die als Paket geteilt werden.
+- **Vom eigenen Server.** Wenn Sie AgentPlaybooks
+  [selbst hosten](/docs/self-hosting), können Sie dort das ganze Paket speichern.
+
+Bei keinem der drei Wege begrenzen wir die Anzahl der Dateien, ihre Größe oder die
+Ordnertiefe. Das ist wichtig, denn Roboter-Skills sind groß: Der größte in der
+Bibliothek von Unitree hat mehr als 500 Dateien. Wir haben alle 16 per Git-Verweis
+geprüft und alle 16 auf einem selbst gehosteten Testsystem gespeichert und wieder
+abgerufen. Die Dateien kamen identisch zurück. Im von uns gehosteten Dienst wird auf
+den Code immer nur verwiesen, wir speichern ihn nie.
+
+Genau das wollen wir sein: die Plattform darunter, auf der Skills aus jeder Bibliothek
+mit dem Agent zusammenkommen, der sie nutzt. Ein Paket von OpenSauce haben wir noch
+nicht ausprobiert.
+
+AgentPlaybooks führt den Code nicht aus und prüft ihn nicht. Wer den Skill ausführt,
+lädt ihn herunter und sollte ihn vorher lesen. Unser
 [R1-7a-Starter](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort)
 ist ein vollständiges Beispiel: mit dem Skill von Unitree, einem eigenen Skill für
 das Standort-Setup und Regeln, wann der Arm stillhalten muss.
