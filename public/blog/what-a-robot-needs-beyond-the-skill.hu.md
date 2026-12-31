@@ -40,7 +40,7 @@ Playbook: a B műhely robotkarja
 ├── persona és szabályok   hogyan viselkedik, mikor nem mozdulhat
 ├── skillek
 │   ├── filcválogatás      a Unitree tárából, egy verzióhoz rögzítve
-│   └── helyszíni setup     saját
+│   └── helyszíni setup    saját
 ├── memória                kalibrációs jegyzetek, korábbi futások, mi hibázott és hol
 ├── titkok                 a nevében használjuk őket, de nem kapja kézbe
 ├── kapcsolatok            a hívható eszközök és szolgáltatások
