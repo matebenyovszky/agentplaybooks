@@ -67,6 +67,24 @@ demonstrations:
 
 Ein reiner Textleser erhält dieselben Aufzeichnungen als Liste mit Zeitstempeln, sodass in keinem Fall etwas verloren geht. Siehe [Demonstrationen](./demonstrations.md).
 
+## Große Code-Pakete
+
+Ein Skill kann bis zu 25 angehängte Dateien mit je 256 KB enthalten. Ist sein Code größer, wie bei Roboter-Skills üblich, bleibt `SKILL.md` im Playbook, und ein `bundle:`-Block im Frontmatter verweist auf den Code in seinem Git-Repository:
+
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r17a-marker-sort
+  license: Apache-2.0
+```
+
+`commit` muss der vollständige Hash sein; Branches, Tags und Kurz-Hashes werden abgelehnt, weil sie sich nach der Prüfung noch ändern können. `path` und `license` sind optional.
+
+`get_skill` liefert den Block mit einem Link, den `git`-Befehlen, die nur dieses Verzeichnis herunterladen, und dem Verzeichnis, von dem relative Links in `SKILL.md` ausgehen. Der Markdown-Export zeigt dasselbe. AgentPlaybooks lädt den Code nie selbst herunter und prüft ihn nicht: Das übernimmt, wer den Skill ausführt, und sollte ihn vorher durchsehen.
+
+Ein vollständiges Beispiel ist der [Unitree-R1-7a-Starter](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort).
+
 ## Skills erstellen
 
 ### Über das Dashboard

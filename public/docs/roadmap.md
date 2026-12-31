@@ -301,6 +301,10 @@ vault holds the credential.**
   modes, `sha256` pinning for URLs. Resolved by `get_skill`, rendered in the
   markdown export, checked by `apb doctor`, listed in the manifest. See
   [Demonstrations](./demonstrations.md).
+- [x] **Pinned code bundles** — a skill whose code exceeds the attachment limits
+  names a Git repository, full commit and path in `SKILL.md` frontmatter.
+  Validated on write, resolved by `get_skill`, rendered in the markdown export.
+  See [Skills](./skills.md#large-code-bundles).
 - [x] **Enforced secret expiry** — an expired secret is refused by the proxy,
   `use_secret`, federated servers, OAuth exchange, and reveal by API key.
 - [ ] **Embodiment profile** — `spec.embodiment` in the manifest

@@ -67,6 +67,24 @@ demonstrations:
 
 A csak szöveget olvasó kliens ugyanezeket a felvételeket időbélyeges listaként kapja meg, így egyik esetben sem vész el semmi. Lásd: [Bemutatók](./demonstrations.md).
 
+## Nagy kódcsomagok
+
+Egy skillhez legfeljebb 25 fájl csatolható, egyenként 256 KB-ig. Ha a kódja ennél nagyobb, ami a robot-skilleknél megszokott, a `SKILL.md` maradjon a playbookban, a kódra pedig a frontmatter `bundle:` blokkja mutasson a Git-tárolójában:
+
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r17a-marker-sort
+  license: Apache-2.0
+```
+
+A `commit` csak teljes hash lehet; ágat, taget vagy rövid hasht a rendszer elutasít, mert ezek az átnézés után is megváltozhatnak. A `path` és a `license` elhagyható.
+
+A `get_skill` a blokkot linkkel, a csak ezt a könyvtárat letöltő `git` parancsokkal és azzal a könyvtárral együtt adja vissza, ahonnan a `SKILL.md` relatív linkjei indulnak. A Markdown-export ugyanezt mutatja. Az AgentPlaybooks magát a kódot nem tölti le és nem ellenőrzi: az tölti le, aki a skillt futtatja, és előtte érdemes átnéznie.
+
+Teljes példa: [Unitree R1-7a kezdőcsomag](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort).
+
 ## Skillek létrehozása
 
 ### A dashboardon

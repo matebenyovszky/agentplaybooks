@@ -132,6 +132,20 @@ describe("MCP writes with a propose-only key", () => {
     expect(changed.payload).toMatchObject({ skill_id: "skill-1", name: "triage", description: "Old", content: "new body" });
   });
 
+  it("rejects a code bundle that is not pinned to a commit before storing anything", async () => {
+    onlyPermission("skills:write");
+    const content = "---\nname: arm\ndescription: Move\nbundle:\n  repository: https://github.com/a/b\n  commit: main\n---\n";
+    for (const [tool, args] of [
+      ["create_skill", { name: "arm", description: "Move" }],
+      ["update_skill", { skill_id: "triage" }],
+    ] as const) {
+      const body = await (await rpc(tool, { ...args, content })).json();
+      expect(JSON.stringify(body)).toContain("bundle.commit: expected a full commit hash");
+    }
+    expect(writes("skills")).toEqual([]);
+    expect(writes("skill_versions")).toEqual([]);
+  });
+
   it("still writes directly with memory:write, and refuses a key with neither", async () => {
     onlyPermission("memory:write");
     await rpc("write_memory", { key: "fact", value: { a: 1 } });

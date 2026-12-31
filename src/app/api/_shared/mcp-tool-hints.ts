@@ -123,6 +123,21 @@ export const resolvedDemonstrationSchema: Record<string, unknown> = {
   required: ["provider", "ref", "fidelity", "role", "url", "segments"],
 };
 
+/** Code pinned in an external repository; present only when the frontmatter declares it. */
+export const resolvedBundleSchema: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    repository: { type: "string" },
+    commit: { type: "string" },
+    path: { type: "string" },
+    license: { type: "string" },
+    url: { type: "string" },
+    fetch: { type: "array", items: { type: "string" }, description: "Shell commands that download only this bundle." },
+    directory: { type: "string", description: "Bundle directory after fetching; relative links in SKILL.md start here." },
+  },
+  required: ["repository", "commit", "url", "fetch", "directory"],
+};
+
 export const skillRecordOutputSchema: Record<string, unknown> = {
   type: "object",
   properties: {
@@ -137,6 +152,7 @@ export const skillRecordOutputSchema: Record<string, unknown> = {
     created_at: { type: "string" },
     skill_attachments: { type: "array", items: { type: "object" } },
     demonstrations: { type: "array", items: resolvedDemonstrationSchema },
+    bundle: resolvedBundleSchema,
   },
 };
 

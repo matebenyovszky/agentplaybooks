@@ -116,6 +116,7 @@ import {
   readSkillDemonstrations,
   resolveDemonstration,
 } from "@/lib/demonstrations";
+import { assertValidBundle, readSkillBundle, resolveSkillBundle } from "@/lib/skill-bundle";
 
 type PersonaSource = Pick<Playbook, "id" | "persona_name" | "persona_system_prompt" | "persona_metadata" | "instructions">;
 
@@ -1358,9 +1359,12 @@ use_secret_write({
             // here the caller gets normalized ids, filled-in defaults and a
             // ready link per segment instead of re-deriving all three.
             const { demonstrations } = readSkillDemonstrations(data.content);
-            result = demonstrations.length > 0
-              ? { ...data, demonstrations: demonstrations.map(resolveDemonstration) }
-              : data;
+            const { bundle } = readSkillBundle(data.content);
+            result = {
+              ...data,
+              ...(demonstrations.length > 0 ? { demonstrations: demonstrations.map(resolveDemonstration) } : {}),
+              ...(bundle ? { bundle: resolveSkillBundle(bundle) } : {}),
+            };
             break;
           }
 
@@ -2290,6 +2294,7 @@ use_secret_write({
             const descriptionError = validateAgentSkillDescription(description);
             if (descriptionError) throw new Error(descriptionError);
             assertValidDemonstrations(content);
+            assertValidBundle(content);
 
             if (proposer) {
               result = await proposeSkill(serviceSupabase, playbook.id, { id: null, name, description: description ?? null, content: content ?? null }, proposer);
@@ -2342,6 +2347,7 @@ use_secret_write({
               if (descriptionError) throw new Error(descriptionError);
             }
             if (args.content !== undefined) assertValidDemonstrations(args.content as string);
+            if (args.content !== undefined) assertValidBundle(args.content as string);
 
             const targetSkill = await findPlaybookSkill<{
               id: string;
