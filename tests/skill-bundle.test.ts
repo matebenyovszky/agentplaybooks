@@ -69,6 +69,28 @@ describe("bundle frontmatter", () => {
     expect(resolved.directory).toBe("bundle-abababababab/pour-tea");
   });
 
+  it("downloads an OpenSauce release with the OpenSauce token and no redirects", () => {
+    const archive = "https://robot-opensauce.com/api/skills/OS-000104/versions/1.2.0/archive";
+    const { bundle, errors } = parseSkillBundle({ archive, sha256: `sha256:${SHA}` });
+    expect(errors).toEqual([]);
+    const resolved = resolveSkillBundle(bundle!, "arm-guid");
+    expect(bundle).toEqual({ archive, sha256: SHA });
+    expect(resolved.fetch[0]).toBe(`curl -f -H "Authorization: Bearer $OPENSAUCE_TOKEN" -o bundle-abababababab.zip ${archive}`);
+    expect(resolved.fetch[1]).toContain("unzip");
+  });
+
+  it.each([
+    "https://robot-opensauce.com.example.org/api/skills/OS-000104/versions/1.2.0/archive",
+    "https://example.org/robot-opensauce.com/api/skills/OS-000104/versions/1.2.0/archive",
+    "https://robot-opensauce.com:8443/api/skills/OS-000104/versions/1.2.0/archive",
+    "https://robot-opensauce.com/api/skills/OS-000104/versions/latest/archive",
+    "http://robot-opensauce.com/api/skills/OS-000104/versions/1.2.0/archive",
+  ])("does not take %s for an OpenSauce release", (archive) => {
+    expect(parseSkillBundle({ archive, sha256: SHA }).errors.join()).toContain("bundle.archive");
+    const { bundle } = parseSkillBundle({ archive: `${archive.replace("http:", "https:")}.zip`, sha256: SHA });
+    expect(resolveSkillBundle(bundle!, "arm-guid").fetch.join()).not.toContain("TOKEN");
+  });
+
   it("downloads a stored archive from the skill's own playbook with the playbook key", () => {
     const { bundle } = parseSkillBundle({ archive: `${SHA}.tar.gz` });
     const resolved = resolveSkillBundle(bundle!, "arm-guid");
