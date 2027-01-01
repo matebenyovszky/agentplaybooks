@@ -243,7 +243,7 @@ bundle:
   path: r1d-chess
 ```
 
-`get_skill` liefert danach die Befehle zum Herunterladen und Entpacken. Wer die Skills des Playbooks lesen darf, darf auch das Archiv herunterladen.
+`get_skill` liefert danach die Befehle zum Herunterladen und Entpacken. Sie lesen den Schlüssel aus `$AGENTPLAYBOOKS_API_KEY` und die Adresse der Instanz aus `$AGENTPLAYBOOKS_URL`, falls `NEXT_PUBLIC_APP_URL` beim Build nicht gesetzt war. Wer die Skills des Playbooks lesen darf, darf auch das Archiv herunterladen.
 
 - Ein Upload muss innerhalb von fünf Minuten fertig sein, dem Limit von Node für eine Anfrage. Auch ein vorgeschalteter Reverse Proxy kann die Größe begrenzen; setzen Sie in nginx `client_max_body_size 0`.
 - Es gibt kein Kontingent: Wer Skills bearbeiten darf, kann die Festplatte füllen.

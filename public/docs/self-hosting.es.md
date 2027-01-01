@@ -235,7 +235,7 @@ bundle:
   path: r1d-chess
 ```
 
-Después, `get_skill` devuelve los comandos para descargarlo y descomprimirlo. Quien puede leer las skills del playbook puede descargar el archivo.
+Después, `get_skill` devuelve los comandos para descargarlo y descomprimirlo. Leen la clave de `$AGENTPLAYBOOKS_API_KEY`, y la dirección de la instancia de `$AGENTPLAYBOOKS_URL` si `NEXT_PUBLIC_APP_URL` no estaba definida al compilar. Quien puede leer las skills del playbook puede descargar el archivo.
 
 - La subida debe terminar en cinco minutos, el límite de Node para una petición. Un proxy inverso también puede limitar el tamaño; en nginx, define `client_max_body_size 0`.
 - No hay cuota: quien puede editar skills puede llenar el disco.

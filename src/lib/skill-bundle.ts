@@ -29,7 +29,6 @@
  */
 import { parseDocument } from "yaml";
 import { splitFrontmatter } from "@/lib/skill-markdown";
-import { SITE_URL } from "@/lib/site-url";
 
 type BundleLocation = {
   /** The skill's directory inside the repository or archive; absent means its root. */
@@ -81,6 +80,20 @@ export const STORED_ARCHIVE = /^([0-9a-f]{64})\.(?:zip|tar\.gz)$/;
 
 export type BundleParseResult = { bundle: SkillBundle | null; errors: string[] };
 
+/**
+ * This instance's origin. When the build was not told (NEXT_PUBLIC_APP_URL), the
+ * consumer's shell supplies it: falling back to the hosted site, as other links
+ * do, would send a private instance's API key there.
+ */
+function instanceUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") || "$AGENTPLAYBOOKS_URL";
+}
+
+/** A parseable https URL made only of shell-safe characters. */
+function isHttpsUrl(value: string): boolean {
+  return value.length <= MAX_URL_LENGTH && REPOSITORY.test(value) && !hasDotSegment(value) && URL.canParse(value);
+}
+
 function hasDotSegment(value: string): boolean {
   return value.split("/").some((segment) => segment === "." || segment === "..");
 }
@@ -105,7 +118,7 @@ function parseArchive(fields: Record<string, unknown>, errors: string[]): Pick<A
     if (declared != null && declared !== stored[1]) errors.push("bundle.sha256: does not match the stored archive's name");
     return { archive, sha256: stored[1] };
   }
-  if (archive.length > MAX_URL_LENGTH || !REPOSITORY.test(archive) || hasDotSegment(archive) || !ARCHIVE_EXTENSION.test(archive)) {
+  if (!isHttpsUrl(archive) || !ARCHIVE_EXTENSION.test(archive)) {
     errors.push("bundle.archive: expected an https URL ending in .zip, .tar.gz or .tgz, or the name of an archive stored in this playbook");
   }
   if (typeof declared !== "string" || !SHA256.test(declared)) {
@@ -147,7 +160,7 @@ export function parseSkillBundle(raw: unknown): BundleParseResult {
   const repository = typeof fields.repository === "string"
     ? fields.repository.trim().replace(/\/+$/, "")
     : "";
-  if (repository.length > MAX_URL_LENGTH || !REPOSITORY.test(repository) || hasDotSegment(repository)) {
+  if (!isHttpsUrl(repository)) {
     errors.push("bundle.repository: expected an https repository URL without credentials");
   }
 
@@ -213,7 +226,7 @@ function repositoryUrl({ repository, commit, path }: GitBundle): string {
 function resolveArchive(bundle: ArchiveBundle, playbook: string): ResolvedSkillBundle {
   const stored = STORED_ARCHIVE.test(bundle.archive);
   const url = stored
-    ? `${SITE_URL}/api/playbooks/${encodeURIComponent(playbook)}/bundles/${bundle.archive}`
+    ? `${instanceUrl()}/api/playbooks/${encodeURIComponent(playbook)}/bundles/${bundle.archive}`
     : bundle.archive;
   const target = `bundle-${bundle.sha256.slice(0, 12)}`;
   const zip = bundle.archive.endsWith(".zip");

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatAsMarkdown, type PlaybookWithExports } from "@/app/api/_shared/formatters";
 import { validateAgentSkillDescription, validateAgentSkillName } from "@/lib/agent-skills";
 import { validateAttachment } from "@/lib/attachment-validator";
@@ -41,7 +41,7 @@ describe("bundle frontmatter", () => {
   it.each([
     "http://github.com/a/b", "git@github.com:a/b.git", "https://user:token@github.com/a/b",
     "https://github.com/a/b;reboot", "https://github.com/a/$(id)", "https://github.com/a/../b",
-    "https://github.com", "https://github.com/a/b --upload-pack=x",
+    "https://github.com", "https://git.example.org:99999/a/b", "https://999999999999/a", "https://github.com/a/b --upload-pack=x",
   ])("rejects the repository %s", (repository) => {
     expect(parseSkillBundle({ ...valid, repository }).errors.join()).toContain("bundle.repository");
   });
@@ -75,6 +75,17 @@ describe("bundle frontmatter", () => {
     expect(resolved.url).toMatch(new RegExp(`/api/playbooks/arm-guid/bundles/${SHA}\\.tar\\.gz$`));
     expect(resolved.fetch[0]).toContain('-H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY"');
     expect(resolved.fetch[1]).toContain("tar -xzf");
+  });
+
+  it("never sends the key to the hosted site when the instance's own address is unknown", () => {
+    const { bundle } = parseSkillBundle({ archive: `${SHA}.zip` });
+    for (const configured of [undefined, ""]) {
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", configured);
+      expect(resolveSkillBundle(bundle!, "arm-guid").url).toBe(`$AGENTPLAYBOOKS_URL/api/playbooks/arm-guid/bundles/${SHA}.zip`);
+    }
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://agents.example.org/");
+    expect(resolveSkillBundle(bundle!, "arm-guid").url).toBe(`https://agents.example.org/api/playbooks/arm-guid/bundles/${SHA}.zip`);
+    vi.unstubAllEnvs();
   });
 
   it.each([

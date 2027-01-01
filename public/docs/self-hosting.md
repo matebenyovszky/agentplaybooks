@@ -235,7 +235,7 @@ bundle:
   path: r1d-chess
 ```
 
-`get_skill` then returns the download and unpack commands. Whoever may read the playbook's skills may download the archive.
+`get_skill` then returns the download and unpack commands. They read the key from `$AGENTPLAYBOOKS_API_KEY`, and the instance's address from `$AGENTPLAYBOOKS_URL` if `NEXT_PUBLIC_APP_URL` was not set at build time. Whoever may read the playbook's skills may download the archive.
 
 - An upload has to finish within five minutes, Node's limit for one request. A reverse proxy in front may also cap the body size; in nginx, set `client_max_body_size 0`.
 - There is no quota: anyone who may edit skills can fill the disk.

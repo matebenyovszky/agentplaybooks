@@ -241,7 +241,7 @@ bundle:
   path: r1d-chess
 ```
 
-A `get_skill` ezután a letöltő és kicsomagoló parancsokat is visszaadja. Az archívumot az töltheti le, aki a playbook skilljeit olvashatja.
+A `get_skill` ezután a letöltő és kicsomagoló parancsokat is visszaadja. Ezek a kulcsot az `$AGENTPLAYBOOKS_API_KEY` változóból veszik, a példány címét pedig az `$AGENTPLAYBOOKS_URL` változóból, ha a `NEXT_PUBLIC_APP_URL` buildkor nem volt megadva. Az archívumot az töltheti le, aki a playbook skilljeit olvashatja.
 
 - A feltöltésnek öt percen belül be kell fejeződnie, mert a Node ennyit enged egy kérésre. Az elé tett reverse proxy is korlátozhatja a méretet; nginxben állítsd be: `client_max_body_size 0`.
 - Nincs kvóta: aki skillt szerkeszthet, megtöltheti a lemezt.
