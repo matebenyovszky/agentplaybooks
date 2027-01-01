@@ -94,7 +94,7 @@ Ordnertiefe. Das ist wichtig, denn Roboter-Skills sind groß: Der größte in de
 Bibliothek von Unitree hat mehr als 500 Dateien. Wir haben alle 16 per Git-Verweis
 geprüft und alle 16 auf einem selbst gehosteten Testsystem gespeichert und wieder
 abgerufen. Die Dateien kamen identisch zurück. Im von uns gehosteten Dienst wird auf
-den Code immer nur verwiesen, wir speichern ihn nie.
+solche Pakete nur verwiesen, wir speichern sie nicht.
 
 Genau das wollen wir sein: die Plattform darunter, auf der Skills aus jeder Bibliothek
 mit dem Agent zusammenkommen, der sie nutzt. Ein Paket von OpenSauce haben wir noch

@@ -92,8 +92,8 @@ Egyiknél sem korlátozzuk a fájlok számát, méretét vagy a mappák mélysé
 fontos, mert a robotskillek nagyok: a Unitree tárában a legnagyobb több mint 500
 fájlból áll. Mind a 16-ot ellenőriztük Git-hivatkozással, és mind a 16-ot eltároltuk,
 majd visszatöltöttük egy saját üzemeltetésű tesztrendszeren. A fájlok változatlanul
-jöttek vissza. Az általunk üzemeltetett szolgáltatásban a kódra mindig csak
-hivatkozunk, sosem tároljuk.
+jöttek vissza. Az általunk üzemeltetett szolgáltatásban az ilyen csomagokra
+csak hivatkozunk, nem tároljuk őket.
 
 Ez az, amivé válni szeretnénk: a platform a skillek mögött, ahol bármelyik tár
 skillje találkozhat az őt használó agenttel. OpenSauce-csomagot még nem próbáltunk.

@@ -91,8 +91,8 @@ En ninguna de las tres limitamos el número de archivos, su tamaño ni la profun
 las carpetas. Es importante, porque los skills para robots son grandes: el mayor de la
 biblioteca de Unitree tiene más de 500 archivos. Comprobamos los 16 mediante referencia
 a Git, y guardamos y recuperamos los 16 en un sistema de prueba autoalojado. Los
-archivos volvieron idénticos. En el servicio que alojamos nosotros, el código siempre
-se referencia y nunca lo guardamos.
+archivos volvieron idénticos. En el servicio que alojamos nosotros, los paquetes
+como estos solo se referencian, no los guardamos.
 
 Eso es lo que queremos ser: la plataforma que hay debajo, donde los skills de cualquier
 biblioteca se encuentran con el agente que los usa. Todavía no hemos probado ningún

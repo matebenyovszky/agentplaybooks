@@ -91,7 +91,7 @@ We set no limit on the number of files, their size or the folder depth in any of
 three. That matters, because robot skills are large: the biggest one in Unitree's
 library has more than 500 files. We checked all 16 by Git reference, and stored and
 retrieved all 16 on a self-hosted test build. The files came back identical. On the
-hosted service, the code is always referenced and never stored by us.
+hosted service, packages like these are only referenced, never stored by us.
 
 This is the part we want to be: the platform underneath, where skills from any
 library can meet the agent that uses them. We have not tried a package from OpenSauce
