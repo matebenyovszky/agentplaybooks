@@ -98,6 +98,14 @@ bundle:
   sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 ```
 
+Az [OpenSauce](https://robot-opensauce.com) skilljeire az adott verzió archívumának címével és az OpenSauce által közzétett ellenőrzőösszeggel lehet hivatkozni. A letöltéshez OpenSauce-token kell, amelyet a letöltő parancs az őt futtató gép `OPENSAUCE_TOKEN` változójából olvas ki. A token csak az OpenSauce-hoz kerül, a playbook nem tárolja:
+
+```yaml
+bundle:
+  archive: https://robot-opensauce.com/api/skills/OS-000104/versions/1.2.0/archive
+  sha256: 02ed8f93a543e2e855ad74109a16b071082f28be3a9a0596568bf2ff55d4c270
+```
+
 [Saját telepítésen](./self-hosting.md#skill-csomagok) maga az archívum is eltárolható. Az AgentPlaybooks egyik módnál sem korlátozza a fájlok számát, méretét vagy a könyvtármélységet.
 
 A `get_skill` a blokkot linkkel, a letöltő parancsokkal és azzal a könyvtárral együtt adja vissza, ahonnan a `SKILL.md` relatív linkjei indulnak. A Markdown-export ugyanezt mutatja. Az AgentPlaybooks a kódot nem futtatja és nem nézi át, magától pedig semmit nem tölt le: az tölti le, aki a skillt futtatja, és előtte érdemes átnéznie.

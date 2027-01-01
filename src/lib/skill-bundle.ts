@@ -24,6 +24,9 @@
  *     archive: https://example.org/skills/pour-tea.zip
  *     sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
  *
+ * An OpenSauce skill release is an archive URL too, downloaded with the
+ * consumer's own OpenSauce token (see OPENSAUCE_RELEASE).
+ *
  * Nothing here is fetched by the server: the consumer runs the commands, on the
  * machine where the code is needed.
  */
@@ -75,6 +78,13 @@ const BUNDLE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.][A-Za-z0-9_.
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const ARCHIVE_EXTENSION = /\.(?:zip|tar\.gz|tgz)$/;
+/**
+ * A skill release on OpenSauce: always a .zip, though the URL does not say so,
+ * and served only to a signed-in account. Matching the whole URL is what keeps
+ * the consumer's token safe: a skill's author can choose neither where it is
+ * sent nor which variable is read.
+ */
+const OPENSAUCE_RELEASE = /^https:\/\/robot-opensauce\.com\/api\/skills\/OS-\d+\/versions\/\d+\.\d+\.\d+\/archive$/;
 /** The name an uploaded archive is stored and referenced under. */
 export const STORED_ARCHIVE = /^([0-9a-f]{64})\.(?:zip|tar\.gz)$/;
 
@@ -108,7 +118,7 @@ function cleanPath(value: unknown): unknown {
 
 function parseArchive(fields: Record<string, unknown>, errors: string[]): Pick<ArchiveBundle, "archive" | "sha256"> {
   const archive = typeof fields.archive === "string" ? fields.archive.trim() : "";
-  const declared = typeof fields.sha256 === "string" ? fields.sha256.trim().toLowerCase() : fields.sha256;
+  const declared = typeof fields.sha256 === "string" ? fields.sha256.trim().toLowerCase().replace(/^sha256:/, "") : fields.sha256;
   if (fields.repository != null || fields.commit != null || fields.include != null) {
     errors.push("bundle: use either repository and commit, or archive, not both");
   }
@@ -118,8 +128,8 @@ function parseArchive(fields: Record<string, unknown>, errors: string[]): Pick<A
     if (declared != null && declared !== stored[1]) errors.push("bundle.sha256: does not match the stored archive's name");
     return { archive, sha256: stored[1] };
   }
-  if (!isHttpsUrl(archive) || !ARCHIVE_EXTENSION.test(archive)) {
-    errors.push("bundle.archive: expected an https URL ending in .zip, .tar.gz or .tgz, or the name of an archive stored in this playbook");
+  if (!isHttpsUrl(archive) || !(ARCHIVE_EXTENSION.test(archive) || OPENSAUCE_RELEASE.test(archive))) {
+    errors.push("bundle.archive: expected an https URL ending in .zip, .tar.gz or .tgz, an OpenSauce release URL, or the name of an archive stored in this playbook");
   }
   if (typeof declared !== "string" || !SHA256.test(declared)) {
     errors.push("bundle.sha256: required for an archive URL (64 hexadecimal characters)");
@@ -229,15 +239,19 @@ function resolveArchive(bundle: ArchiveBundle, playbook: string): ResolvedSkillB
     ? `${instanceUrl()}/api/playbooks/${encodeURIComponent(playbook)}/bundles/${bundle.archive}`
     : bundle.archive;
   const target = `bundle-${bundle.sha256.slice(0, 12)}`;
-  const zip = bundle.archive.endsWith(".zip");
+  const openSauce = OPENSAUCE_RELEASE.test(bundle.archive);
+  const zip = openSauce || bundle.archive.endsWith(".zip");
   const file = `${target}${zip ? ".zip" : ".tar.gz"}`;
-  // The key goes only to this instance, never to a URL the skill's author chose.
-  const credential = stored ? '-H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY" ' : "";
+  // Each key goes only to the service that issued it, never to another URL the
+  // skill's author chose. OpenSauce redirects are not followed for that reason.
+  const options = stored ? '-fL -H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY"'
+    : openSauce ? '-f -H "Authorization: Bearer $OPENSAUCE_TOKEN"'
+    : "-fL";
   return {
     ...bundle,
     url,
     fetch: [
-      `curl -fL ${credential}-o ${file} ${url}`,
+      `curl ${options} -o ${file} ${url}`,
       `echo "${bundle.sha256}  ${file}" | sha256sum -c - && mkdir -p ${target} && `
         + (zip ? `unzip -q -o ${file} -d ${target}` : `tar -xzf ${file} -C ${target}`),
     ],

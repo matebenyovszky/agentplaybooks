@@ -98,6 +98,14 @@ bundle:
   sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 ```
 
+A skill release on [OpenSauce](https://robot-opensauce.com) is referenced by its archive URL and the checksum OpenSauce publishes for that version. Downloading it needs an OpenSauce access token, which the download command reads from `OPENSAUCE_TOKEN` on the machine that runs it. The token is sent only to OpenSauce and is never stored in the playbook:
+
+```yaml
+bundle:
+  archive: https://robot-opensauce.com/api/skills/OS-000104/versions/1.2.0/archive
+  sha256: 02ed8f93a543e2e855ad74109a16b071082f28be3a9a0596568bf2ff55d4c270
+```
+
 A [self-hosted instance](./self-hosting.md#skill-bundles) can also store the archive itself. None of the three has a limit on file count, file size or directory depth in AgentPlaybooks.
 
 `get_skill` returns the block with a link, the commands that download it, and the directory that relative links in `SKILL.md` start from. The Markdown export shows the same. AgentPlaybooks never runs or reviews the code, and downloads nothing on its own: whoever runs the skill fetches it, and should review it first.

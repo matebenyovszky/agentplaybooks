@@ -98,6 +98,14 @@ bundle:
   sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 ```
 
+Auf eine Skill-Version bei [OpenSauce](https://robot-opensauce.com) verweist man mit ihrer Archiv-URL und der Prüfsumme, die OpenSauce für diese Version veröffentlicht. Zum Herunterladen ist ein OpenSauce-Zugriffstoken nötig, das der Download-Befehl auf dem ausführenden Rechner aus `OPENSAUCE_TOKEN` liest. Das Token wird nur an OpenSauce gesendet und nie im Playbook gespeichert:
+
+```yaml
+bundle:
+  archive: https://robot-opensauce.com/api/skills/OS-000104/versions/1.2.0/archive
+  sha256: 02ed8f93a543e2e855ad74109a16b071082f28be3a9a0596568bf2ff55d4c270
+```
+
 Eine [selbst gehostete Instanz](./self-hosting.md#skill-pakete) kann das Archiv auch selbst speichern. AgentPlaybooks begrenzt bei keiner der drei Varianten Dateianzahl, Dateigröße oder Verzeichnistiefe.
 
 `get_skill` liefert den Block mit einem Link, den Befehlen zum Herunterladen und dem Verzeichnis, von dem relative Links in `SKILL.md` ausgehen. Der Markdown-Export zeigt dasselbe. AgentPlaybooks führt den Code nicht aus, prüft ihn nicht und lädt von sich aus nichts herunter: Das übernimmt, wer den Skill ausführt, und sollte ihn vorher durchsehen.
