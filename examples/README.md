@@ -15,6 +15,7 @@ Commands below use `@latest`.
 | [doctor-drift-demo](./doctor-drift-demo/) | Review playbook whose Claude/Cursor copies drifted; the portable store stays canonical |
 | [skills-only-starter](./skills-only-starter/) | Smallest playbook: three skills + instructions; no MCP |
 | [cursor-hermes-starter](./cursor-hermes-starter/) | Playbook with persona, instructions, skills, and an MCP stub for Cursor and Hermes hosts |
+| [unitree-r17a-marker-sort](./unitree-r17a-marker-sort/) | Robot playbook: a Unitree skill pinned to one commit, with site calibration and safety rules (not tested on a robot) |
 
 ## Install into a host
 
@@ -59,4 +60,4 @@ memory unset and never store secret values.
 ## License
 
 MIT, same as the [repository license](../LICENSE). Each starter README repeats
-that.
+that. The Unitree skill inside `unitree-r17a-marker-sort` is Apache-2.0.

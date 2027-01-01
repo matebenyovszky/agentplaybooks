@@ -17,6 +17,7 @@ Una instancia autoalojada tiene un contenedor de aplicación sin estado (`docker
 | **Base de datos Postgres / Supabase** | Playbooks, texto cifrado del vault (`public.secrets`), `public.audit_logs`, usuarios de autenticación, memoria, instantáneas | `pg_dump` en formato personalizado de toda la base de datos (todos los esquemas que no son de catálogo) |
 | **Tablas del vault** | Texto cifrado AES-256-GCM, IV, etiqueta de autenticación. Inútiles sin la clave maestra | Incluidas en el volcado de la base de datos |
 | **Almacenamiento de objetos** | Buckets de Supabase Storage / archivos subidos | tar del volumen de almacenamiento |
+| **Paquetes de skills** | Archivos de skills subidos (`SKILL_BUNDLE_DIR`, volumen del contenedor de la aplicación) | **No incluido.** Guarda el volumen `skill-bundles` aparte, consulta [Paquetes de skills](./self-hosting.md#paquetes-de-skills) |
 | **Configuración** | Archivos compose, `supabase/config.toml` | Solo la revisión del repositorio; los archivos del despliegue en vivo deben guardarse por separado |
 | **Entorno / secretos** | URLs de conexión, JWT, clave service-role | Solo una copia **censurada** (valores sustituidos por `<redacted>`) |
 | **Clave maestra de cifrado** (`SECRETS_ENCRYPTION_KEY`) | Entrada de HKDF para cada secreto del vault | **Nunca en el archivo.** Guárdala por separado (HSM, sobre sellado, gestor de contraseñas) con su propia copia externa |

@@ -214,6 +214,39 @@ The [self-hosted mTLS guide](./self-hosted-mtls.md) covers nginx, Caddy, and
 Traefik, a `deploy/self-host/docker-compose.mtls.yml` example, and openssl
 commands for a test CA. Hungarian: [Önhosztolt mTLS](./self-hosted-mtls.hu.md).
 
+### Skill bundles
+
+Robot skills can be hundreds of files with large binary models. A self-hosted instance stores such a skill's whole directory as one `.zip` or `.tar.gz`, on its own disk, with no limit on size, file count or directory depth. The hosted service has no disk and only takes [references](./skills.md#large-code-bundles).
+
+Upload with a key that has `skills:write`. `-h` replaces links to sibling skills with the files themselves:
+
+```bash
+tar -czhf r1d-chess.tar.gz r1d-chess
+curl -f -T r1d-chess.tar.gz -X POST \
+  -H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY" \
+  https://agents.example.org/api/playbooks/<guid>/bundles
+```
+
+The answer contains the `bundle:` block for the skill's frontmatter. `path` is the directory inside the archive:
+
+```yaml
+bundle:
+  archive: <sha256>.tar.gz
+  path: r1d-chess
+```
+
+`get_skill` then returns the download and unpack commands. They read the key from `$AGENTPLAYBOOKS_API_KEY`, and the instance's address from `$AGENTPLAYBOOKS_URL` if `NEXT_PUBLIC_APP_URL` was not set at build time. Whoever may read the playbook's skills may download the archive.
+
+- An upload has to finish within five minutes, Node's limit for one request. A reverse proxy in front may also cap the body size; in nginx, set `client_max_body_size 0`.
+- There is no quota: anyone who may edit skills can fill the disk.
+- `scripts/self-host/backup.sh` does not include this volume. Save it separately:
+
+```bash
+docker compose exec -T app tar -C /data/skill-bundles -cf - . > skill-bundles.tar
+```
+
+- Archives belong to one playbook. Copying a playbook does not copy them, and deleting a playbook leaves its directory, named after the playbook's id, on the volume.
+
 ### Run
 
 ```bash
@@ -264,6 +297,7 @@ an empty database: the incremental history cannot create the core tables.
 | `AUDIT_SYSLOG_URL` | No | Optional RFC 5424 forwarder: `udp://host:514`, `tcp://host:514`, or `tls://host:6514`. Off by default. |
 | `AUDIT_SIEM_WEBHOOK_URL` | No | Optional HTTPS POST of each audit event. Off by default. Requires `AUDIT_SIEM_WEBHOOK_SECRET` (≥32 random bytes, not a password) for an HMAC `X-Audit-Signature` header. |
 | `NO_EGRESS` | No | Set to `true` on an air-gapped instance to disable optional outbound calls (today: MCP registry search) unless `MCP_REGISTRY_URL` points at an internal mirror. Unset keeps the hosted default. |
+| `SKILL_BUNDLE_DIR` | No | Directory where uploaded skill bundles are stored. The bundled `docker-compose.yml` sets it to a volume. Unset or empty refuses uploads. See [Skill bundles](#skill-bundles). |
 | `MCP_REGISTRY_URL` | No | Override for `GET /api/mcp-registry/search`. Unset uses the official registry. Empty disables it. An internal URL is used even when `NO_EGRESS=true`. |
 | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | No | Microsoft Entra ID single sign-on for desktop agents (`POST /api/auth/entra`). Both must be GUIDs, and the client id must be the one Supabase Auth's `azure` provider uses. Unset disables the endpoint. See [Desktop agents with single sign-on](#desktop-agents-with-single-sign-on-hermes-cli). |
 | `MTLS_MODE` | No | Secret-client certificate auth. Default `cloudflare` (hosted production). Set `proxy` behind a TLS terminator that verifies client certs; `off` disables certificate auth. Unknown values fail closed. See [Self-hosted mTLS](./self-hosted-mtls.md). |

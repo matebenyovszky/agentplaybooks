@@ -1,6 +1,7 @@
 import { API_VERSION } from "@/lib/api-contract";
 import type { Playbook, Skill, MCPServer, Persona } from "@/lib/supabase/types";
 import { skillDemonstrationsMarkdown } from "@/lib/demonstrations";
+import { skillBundleMarkdown } from "@/lib/skill-bundle";
 import { PLAYBOOK_TOOLS } from "@/app/api/_shared/playbook-tools";
 import { composePlaybookSystemPrompt } from "@/lib/playbook-prompt";
 import { operationPathsFromTools, secretProxyOpenApiPath } from "@/app/api/_shared/operation-openapi";
@@ -454,6 +455,8 @@ export function formatAsMarkdown(playbook: PlaybookWithExports): string {
             // client that already knows the key will look at.
             const demonstrations = skillDemonstrationsMarkdown(skill.content, { headingLevel: 4 });
             if (demonstrations) md += `${demonstrations}\n\n`;
+            const bundle = skillBundleMarkdown(skill.content, playbook.guid, { headingLevel: 4 });
+            if (bundle) md += `${bundle}\n\n`;
             if (skill.content) md += `**Content:**\n\n${skill.content}\n\n`;
         }
     }

@@ -67,6 +67,43 @@ demonstrations:
 
 Ein reiner Textleser erhält dieselben Aufzeichnungen als Liste mit Zeitstempeln, sodass in keinem Fall etwas verloren geht. Siehe [Demonstrationen](./demonstrations.md).
 
+## Große Code-Pakete
+
+Ein Skill kann bis zu 25 angehängte Dateien mit je 256 KB enthalten. Ist sein Code größer, wie bei Roboter-Skills üblich, bleibt `SKILL.md` im Playbook, und ein `bundle:`-Block im Frontmatter verweist auf den Code in seinem Git-Repository:
+
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r17a-marker-sort
+  license: Apache-2.0
+```
+
+`commit` muss der vollständige Hash sein; Branches, Tags und Kurz-Hashes werden abgelehnt, weil sie sich nach der Prüfung noch ändern können. `path` und `license` sind optional. Verweist der Skill auf Dateien an anderer Stelle im Repository, führen Sie diese Pfade unter `include` auf:
+
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r1d-fold-clothes
+  include:
+    - skills/r1d-sandwich
+```
+
+Code außerhalb von Git, etwa ein heruntergeladenes Paket, kann als `.zip` oder `.tar.gz` unter einer öffentlichen `https`-Adresse liegen, zusammen mit seinem SHA-256:
+
+```yaml
+bundle:
+  archive: https://example.org/skills/pour-tea.zip
+  sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+```
+
+Eine [selbst gehostete Instanz](./self-hosting.md#skill-pakete) kann das Archiv auch selbst speichern. AgentPlaybooks begrenzt bei keiner der drei Varianten Dateianzahl, Dateigröße oder Verzeichnistiefe.
+
+`get_skill` liefert den Block mit einem Link, den Befehlen zum Herunterladen und dem Verzeichnis, von dem relative Links in `SKILL.md` ausgehen. Der Markdown-Export zeigt dasselbe. AgentPlaybooks führt den Code nicht aus, prüft ihn nicht und lädt von sich aus nichts herunter: Das übernimmt, wer den Skill ausführt, und sollte ihn vorher durchsehen.
+
+Ein vollständiges Beispiel ist der [Unitree-R1-7a-Starter](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort).
+
 ## Skills erstellen
 
 ### Über das Dashboard

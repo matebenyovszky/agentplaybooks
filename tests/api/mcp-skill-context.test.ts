@@ -238,3 +238,16 @@ it("pages compact memory metadata without dropping or leaking full values", asyn
     rows.memories = original;
   }
 });
+
+it("resolves a pinned code bundle on get_skill", async () => {
+  const commit = "a".repeat(40);
+  const document =
+    `---\nname: arm\ndescription: Move\nbundle:\n  repository: https://github.com/a/b\n  commit: ${commit}\n  path: skills/arm\n---\n\n# Arm\n`;
+  rows.skills.push({ id: "arm-id", playbook_id: "pb", name: "arm", content: document });
+  try {
+    const skill = (await call("get_skill", { skill_id: "arm" })).result.structuredContent;
+    expect(skill.bundle).toMatchObject({ commit, url: `https://github.com/a/b/tree/${commit}/skills/arm`, directory: "b-aaaaaaaaaaaa/skills/arm" });
+  } finally {
+    rows.skills.pop();
+  }
+});

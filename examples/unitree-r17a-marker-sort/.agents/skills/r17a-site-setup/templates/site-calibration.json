@@ -1,0 +1,12 @@
+{
+  "status": "not_calibrated",
+  "site": null,
+  "robot_serial": null,
+  "bundle_commit": "30087851a2ef1548a9488719763083a18cd6e7c0",
+  "gripper": "Dex1-1",
+  "camera": "JR0002, 1280x720",
+  "desk": { "surface": null, "moved_since_calibration": null },
+  "check": { "method": "calibration.check", "worst_error_mm": null, "frames": [] },
+  "emergency_stop": { "type": null, "tested_by": null, "tested_at": null },
+  "calib": null
+}
