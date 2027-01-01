@@ -67,6 +67,43 @@ demonstrations:
 
 A text-only reader gets the same recordings as a timestamped list, so nothing is lost either way. See [Demonstrations](./demonstrations.md).
 
+## Large code bundles
+
+A skill can carry up to 25 attached files of 256 KB each. When its code is larger than that, as robot skills usually are, keep `SKILL.md` in the playbook and point at the code in its Git repository with a `bundle:` block in the frontmatter:
+
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r17a-marker-sort
+  license: Apache-2.0
+```
+
+`commit` must be the full hash; a branch, tag or short hash is rejected, because those can change after you reviewed the code. `path` and `license` are optional. If the skill links to files elsewhere in the repository, list those paths under `include`:
+
+```yaml
+bundle:
+  repository: https://github.com/unitreerobotics/unitree_robotskills
+  commit: 30087851a2ef1548a9488719763083a18cd6e7c0
+  path: skills/r1d-fold-clothes
+  include:
+    - skills/r1d-sandwich
+```
+
+Code that is not in Git, such as a downloaded package, can be a `.zip` or `.tar.gz` at a public `https` address, with its SHA-256:
+
+```yaml
+bundle:
+  archive: https://example.org/skills/pour-tea.zip
+  sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+```
+
+A [self-hosted instance](./self-hosting.md#skill-bundles) can also store the archive itself. None of the three has a limit on file count, file size or directory depth in AgentPlaybooks.
+
+`get_skill` returns the block with a link, the commands that download it, and the directory that relative links in `SKILL.md` start from. The Markdown export shows the same. AgentPlaybooks never runs or reviews the code, and downloads nothing on its own: whoever runs the skill fetches it, and should review it first.
+
+The [Unitree R1-7a starter](https://github.com/matebenyovszky/agentplaybooks/tree/main/examples/unitree-r17a-marker-sort) is a complete example.
+
 ## Creating Skills
 
 ### Via Dashboard

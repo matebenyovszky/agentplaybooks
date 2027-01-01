@@ -220,6 +220,39 @@ Az [önhosztolt mTLS útmutató](./self-hosted-mtls.md) az nginx-et, a Caddyt é
 Traefiket, egy `deploy/self-host/docker-compose.mtls.yml` példát, valamint egy
 teszt-CA-hoz szükséges openssl parancsokat ismerteti. Magyarul: [Önhosztolt mTLS](./self-hosted-mtls.hu.md).
 
+### Skill-csomagok
+
+Egy robot-skill több száz fájlból és nagy bináris modellekből is állhat. A saját telepítésű példány az ilyen skill teljes könyvtárát egyetlen `.zip` vagy `.tar.gz` fájlként, a saját lemezén tárolja, a méret, a fájlszám és a könyvtármélység korlátozása nélkül. A hosztolt szolgáltatásnak nincs lemeze, ott csak [hivatkozás](./skills.md#nagy-kódcsomagok) használható.
+
+A feltöltéshez `skills:write` jogú kulcs kell. A `-h` a testvér-skillekre mutató linkek helyére magukat a fájlokat teszi:
+
+```bash
+tar -czhf r1d-chess.tar.gz r1d-chess
+curl -f -T r1d-chess.tar.gz -X POST \
+  -H "Authorization: Bearer $AGENTPLAYBOOKS_API_KEY" \
+  https://agents.example.org/api/playbooks/<guid>/bundles
+```
+
+A válasz tartalmazza a skill frontmatterjébe való `bundle:` blokkot. A `path` az archívumon belüli könyvtár:
+
+```yaml
+bundle:
+  archive: <sha256>.tar.gz
+  path: r1d-chess
+```
+
+A `get_skill` ezután a letöltő és kicsomagoló parancsokat is visszaadja. Ezek a kulcsot az `$AGENTPLAYBOOKS_API_KEY` változóból veszik, a példány címét pedig az `$AGENTPLAYBOOKS_URL` változóból, ha a `NEXT_PUBLIC_APP_URL` buildkor nem volt megadva. Az archívumot az töltheti le, aki a playbook skilljeit olvashatja.
+
+- A feltöltésnek öt percen belül be kell fejeződnie, mert a Node ennyit enged egy kérésre. Az elé tett reverse proxy is korlátozhatja a méretet; nginxben állítsd be: `client_max_body_size 0`.
+- Nincs kvóta: aki skillt szerkeszthet, megtöltheti a lemezt.
+- A `scripts/self-host/backup.sh` ezt a kötetet nem menti. Mentsd külön:
+
+```bash
+docker compose exec -T app tar -C /data/skill-bundles -cf - . > skill-bundles.tar
+```
+
+- Az archívum egy playbookhoz tartozik. A playbook másolása nem másolja át, a törlése után pedig a playbook azonosítójáról elnevezett könyvtár a köteten marad.
+
 ### Futtatás
 
 ```bash
@@ -271,6 +304,7 @@ nem tudja létrehozni az alaptáblákat.
 | `AUDIT_SYSLOG_URL` | Nem | Opcionális RFC 5424 továbbító: `udp://host:514`, `tcp://host:514` vagy `tls://host:6514`. Alapértelmezés szerint ki van kapcsolva. |
 | `AUDIT_SIEM_WEBHOOK_URL` | Nem | Minden auditesemény opcionális HTTPS POST-ja. Alapértelmezés szerint ki van kapcsolva. Szükség van hozzá az `AUDIT_SIEM_WEBHOOK_SECRET` értékre (≥32 véletlen bájt, nem jelszó) egy HMAC `X-Audit-Signature` fejléchez. |
 | `NO_EGRESS` | Nem | Air-gapped példányon állítsd `true` értékre az opcionális kimenő hívások letiltásához (jelenleg: MCP registry keresés), hacsak a `MCP_REGISTRY_URL` nem egy belső tükörre mutat. Ha nincs beállítva, a hosztolt alapértelmezés marad. |
+| `SKILL_BUNDLE_DIR` | Nem | A feltöltött skill-csomagok könyvtára. A mellékelt `docker-compose.yml` egy kötetre állítja. Ha nincs beállítva vagy üres, a feltöltés nem engedélyezett. Lásd: [Skill-csomagok](#skill-csomagok). |
 | `MCP_REGISTRY_URL` | Nem | Felülbírálás a `GET /api/mcp-registry/search` végponthoz. Ha nincs beállítva, a hivatalos registryt használja. Üres érték letiltja. Belső URL-t akkor is használ, ha `NO_EGRESS=true`. |
 | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | Nem | Microsoft Entra ID egyszeri bejelentkezés asztali agentekhez (`POST /api/auth/entra`). Mindkettőnek GUID-nak kell lennie, és a client id-nek annak kell lennie, amelyet a Supabase Auth `azure` szolgáltatója használ. Ha nincs beállítva, a végpont le van tiltva. Lásd: [Asztali agentek egyszeri bejelentkezéssel](#asztali-agentek-egyszeri-bejelentkez-ssel-hermes-cli). |
 | `MTLS_MODE` | Nem | Tanúsítványos hitelesítés titokkliensekhez. Alapértelmezés `cloudflare` (hosztolt éles környezet). Klienstanúsítványokat ellenőrző TLS-lezáró mögött állítsd `proxy` értékre; az `off` letiltja a tanúsítványos hitelesítést. Ismeretlen érték zárva marad. Lásd: [Önhosztolt mTLS](./self-hosted-mtls.md). |

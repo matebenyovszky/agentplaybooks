@@ -17,6 +17,7 @@ Eine selbst gehostete Instanz besteht aus einem zustandslosen Anwendungscontaine
 | **Postgres-/Supabase-Datenbank** | Playbooks, Vault-Chiffretext (`public.secrets`), `public.audit_logs`, Auth-Benutzer, Memory, Snapshots | `pg_dump` im Custom-Format der gesamten Datenbank (alle Nicht-Katalog-Schemas) |
 | **Vault-Tabellen** | AES-256-GCM-Chiffretext, IV, Auth-Tag. Ohne den Hauptschlüssel nutzlos | Im Datenbank-Dump enthalten |
 | **Objektspeicher** | Supabase-Storage-Buckets / hochgeladene Dateien | tar des Storage-Volumes |
+| **Skill-Pakete** | Hochgeladene Skill-Archive (`SKILL_BUNDLE_DIR`, Volume des App-Containers) | **Nicht enthalten.** Das Volume `skill-bundles` getrennt sichern, siehe [Skill-Pakete](./self-hosting.md#skill-pakete) |
 | **Konfiguration** | Compose-Dateien, `supabase/config.toml` | Nur die Repository-Revision; die Dateien des laufenden Deployments müssen separat aufbewahrt werden |
 | **Umgebung / Secrets** | Verbindungs-URLs, JWT, Service-Role-Key | Nur eine **geschwärzte** Kopie (Werte durch `<redacted>` ersetzt) |
 | **Verschlüsselungs-Hauptschlüssel** (`SECRETS_ENCRYPTION_KEY`) | HKDF-Eingabe für jedes Vault-Secret | **Niemals im Archiv.** Separat aufbewahren (HSM, versiegelter Umschlag, Passwortmanager) mit eigener externer Kopie |

@@ -38,6 +38,7 @@ import { buildPlaybookUpdate } from "@/lib/playbook-access";
 import { playbookViewForRole, roleMayWrite } from "@/lib/audit-access";
 import { validateAgentSkillDescription, validateAgentSkillName } from "@/lib/agent-skills";
 import { demonstrationsError, recordingError } from "@/lib/demonstrations";
+import { bundleError } from "@/lib/skill-bundle";
 import { DEFAULT_USER_API_KEY_PERMISSIONS } from "@/lib/user-api-key-permissions";
 import {
   PLAYBOOK_API_KEY_ROLES,
@@ -438,6 +439,8 @@ app.post("/playbooks/:id/skills", async (c) => {
   if (descriptionError) return c.json({ error: descriptionError }, 400);
   const demonstrationError = demonstrationsError(content);
   if (demonstrationError) return c.json({ error: demonstrationError }, 400);
+  const skillBundleError = bundleError(content);
+  if (skillBundleError) return c.json({ error: skillBundleError }, 400);
 
   const supabase = getServiceSupabase();
 
@@ -480,6 +483,8 @@ app.put("/playbooks/:id/skills/:sid", async (c) => {
   if (content !== undefined) {
     const demonstrationError = demonstrationsError(content);
     if (demonstrationError) return c.json({ error: demonstrationError }, 400);
+    const skillBundleError = bundleError(content);
+    if (skillBundleError) return c.json({ error: skillBundleError }, 400);
   }
 
   const supabase = getServiceSupabase();
@@ -1463,6 +1468,8 @@ app.post("/manage/playbooks/:id/skills", async (c) => {
   if (descriptionError) return c.json({ error: descriptionError }, 400);
   const demonstrationError = demonstrationsError(content);
   if (demonstrationError) return c.json({ error: demonstrationError }, 400);
+  const skillBundleError = bundleError(content);
+  if (skillBundleError) return c.json({ error: skillBundleError }, 400);
 
   const supabase = getServiceSupabase();
 
@@ -1513,6 +1520,8 @@ app.put("/manage/playbooks/:id/skills/:sid", async (c) => {
   if (body.content !== undefined) {
     const demonstrationError = demonstrationsError(body.content);
     if (demonstrationError) return c.json({ error: demonstrationError }, 400);
+    const skillBundleError = bundleError(body.content);
+    if (skillBundleError) return c.json({ error: skillBundleError }, 400);
   }
 
   // Whitelist allowed fields to prevent mass-assignment

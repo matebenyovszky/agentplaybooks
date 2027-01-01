@@ -69,3 +69,12 @@ services:
       # How long an Entra group membership counts after the sign-in that
       # confirmed it (hours, default 168). See public/docs/self-hosting.md.
       ENTRA_GROUP_MAX_AGE_HOURS: ${ENTRA_GROUP_MAX_AGE_HOURS:-}
+      # Where uploaded skill bundles are stored. Set empty to refuse uploads.
+      # Back this volume up separately; scripts/self-host/backup.sh does not
+      # include it. See public/docs/self-hosting.md.
+      SKILL_BUNDLE_DIR: ${SKILL_BUNDLE_DIR-/data/skill-bundles}
+    volumes:
+      - skill-bundles:/data/skill-bundles
+
+volumes:
+  skill-bundles:

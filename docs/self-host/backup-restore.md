@@ -17,6 +17,7 @@ A self-hosted instance has a stateless application container (`docker-compose.ym
 | **Postgres / Supabase database** | Playbooks, vault ciphertext (`public.secrets`), `public.audit_logs`, auth users, memory, snapshots | `pg_dump` custom format of the whole database (all non-catalog schemas) |
 | **Vault tables** | AES-256-GCM ciphertext, IV, auth tag. Useless without the master key | Included in the database dump |
 | **Object storage** | Supabase Storage buckets / uploaded files | tar of the storage volume |
+| **Skill bundles** | Uploaded skill archives (`SKILL_BUNDLE_DIR`, app container volume) | **Not included.** Save the `skill-bundles` volume separately, see [Skill bundles](../../public/docs/self-hosting.md#skill-bundles) |
 | **Config** | Compose files, `supabase/config.toml` | Repository revision only; live deployment files must be stored separately |
 | **Environment / secrets** | Connection URLs, JWT, service-role key | **Redacted** copy only (values replaced with `<redacted>`) |
 | **Encryption master key** (`SECRETS_ENCRYPTION_KEY`) | HKDF input for every vault secret | **Never in the archive.** Store separately (HSM, sealed envelope, password manager) with its own offsite copy |

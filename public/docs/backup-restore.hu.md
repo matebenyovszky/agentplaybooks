@@ -17,6 +17,7 @@ Az önhosztolt példány állapot nélküli alkalmazás-konténerből áll (a gy
 | **Postgres / Supabase adatbázis** | Playbookok, titokszéf-titkosított értékek (`public.secrets`), `public.audit_logs`, auth-felhasználók, memória, pillanatképek | `pg_dump` egyedi formátum, a teljes adatbázis (minden nem-katalógus séma) |
 | **Titokszéf-táblák** | AES-256-GCM titkosított szöveg, IV, hitelesítő címke. A mesterkulcs nélkül használhatatlan | Az adatbázis-mentésben benne van |
 | **Objektumtár** | Supabase Storage bucketek / feltöltött fájlok | A storage-kötet tar archívuma |
+| **Skill-csomagok** | Feltöltött skill-archívumok (`SKILL_BUNDLE_DIR`, az alkalmazás-konténer kötete) | **Nincs benne.** A `skill-bundles` kötetet külön kell menteni, lásd: [Skill-csomagok](./self-hosting.md#skill-csomagok) |
 | **Konfiguráció** | Compose fájlok, `supabase/config.toml` | Csak a repository revíziója; az élő konfiguráció külön mentendő |
 | **Környezet / titkok** | Kapcsolati URL-ek, JWT, service-role kulcs | Csak **kitakart** másolat (`<redacted>`) |
 | **Titkosítási mesterkulcs** (`SECRETS_ENCRYPTION_KEY`) | HKDF bemenet minden titokhoz | **Soha nincs az archívumban.** Külön tárolandó (HSM, lezárt boríték, jelszókezelő), saját offsite másolattal |
